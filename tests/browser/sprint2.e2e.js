@@ -984,6 +984,32 @@ async function main() {
       chk(name + ': nova tentativa conclui e repõe o conteúdo anterior', JSON.parse(after.dailymed_schema).status === 'v1' && after[key] === before[key] && after.dailymed_v2_images === PRE_IMAGES2);
       await ctx.close();
     }
+    // marcador de uma versão anterior (sem diário): sem prova SHA-256 → nada apagado, reposição pendente
+    {
+      const ctx = await ctxWithHooks();
+      const { mid, marker } = await interruptAfterWrites(ctx);
+      const page = await ctx.newPage(); await page.goto(NOAPP);
+      await page.evaluate((m) => localStorage.setItem('dailymed_schema', JSON.stringify({ status: 'migrating', migrationId: m.migrationId, backupKey: m.backupKey })), marker); await page.close();
+      const b = await reopen(ctx);
+      const after = await snapshot(b);
+      const sc = JSON.parse(after.dailymed_schema);
+      chk('marcador sem diário: nada apagado (imagens e referência mantidas)', sameData(mid, after).length === 0, sameData(mid, after));
+      chk('marcador sem diário: recuperação pendente, não concluída', sc.status === 'migrating' && sc.recoveryPending && sc.recoveryPending.keys.includes('dailymed_v2_images'));
+      await ctx.close();
+    }
+    {
+      // marcador sem diário + dailymed_v2 com o mesmo migrationId: antes era apagado; agora fica em recuperação
+      const ctx = await ctxWithHooks(); const a = await newPage(ctx, errors);
+      await seed(a, v1Data()); await a.reload(); await ready(a); await waitWriter(a); await migrateViaUi(a);
+      const done = await snapshot(a); await a.close();
+      const sc0 = JSON.parse(done.dailymed_schema);
+      const page = await ctx.newPage(); await page.goto(NOAPP);
+      await page.evaluate((id) => localStorage.setItem('dailymed_schema', JSON.stringify({ status: 'migrating', migrationId: id })), sc0.migrationId); await page.close();
+      const b = await reopen(ctx);
+      const after = await snapshot(b);
+      chk('marcador sem diário com dailymed_v2: v2 NÃO apagado, fica em recuperação', after.dailymed_v2 === done.dailymed_v2 && (await status(b)).loaded === 'damaged');
+      await ctx.close();
+    }
     // 8. reversão imediata de uma migração com falha de reposição
     {
       const ctx = await ctxWithHooks(); const p = await newPage(ctx, errors);
