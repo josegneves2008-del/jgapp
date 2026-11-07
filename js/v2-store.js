@@ -167,37 +167,78 @@
     catch (e) { emit('storage_error', e.name || 'erro'); return false; }
   }
   function sharedFp(value) { return value == null ? 'absent' : V2.fnv1a32(value); }
-  function readSharedFps() { try { return JSON.parse(localStorage.getItem(SHARED_FP_KEY) || 'null'); } catch (e) { return null; } }
+  function readSharedFps() {
+    var raw = localStorage.getItem(SHARED_FP_KEY);
+    if (raw === null) return null;
+    try { var m = JSON.parse(raw); if (m && typeof m === 'object' && !Array.isArray(m)) return m; } catch (e) { /* abaixo */ }
+    return { __corrupt: raw.slice(0, 200) };
+  }
+  /** Cópia de segurança da migração atual, só se estiver estruturalmente íntegra e for desta migração. */
+  function validMigrationBackup() {
+    var sc = readSchema();
+    if (!sc.backupKey) return null;
+    var b = readBackup(sc.backupKey);
+    if (!b || b.format !== 'dailymed-backup-v1' || !b.keys || typeof b.keys !== 'object') return null;
+    if (sc.migrationId && b.migrationId !== sc.migrationId) return null;
+    for (var i = 0; i < SHARED_KEYS.length; i++) { var v = b.keys[SHARED_KEYS[i]]; if (v !== undefined && v !== null && typeof v !== 'string') return null; }
+    return b;
+  }
   function setSharedFp(key, value) {
-    var map = ensureSharedBaseline();
+    var map = ensureSharedBaseline(); // nunca a partir de nada: referência verificada, ou marcada como não verificada (com aviso)
     map[key] = sharedFp(value);
     localStorage.setItem(SHARED_FP_KEY, JSON.stringify(map));
   }
   /**
-   * Em v2: deteta gravações feitas às chaves partilhadas (B) por uma versão antiga. Não as desfaz (o formato é o mesmo),
-   * mas avisa, porque há risco de gravações em conflito. Sem referência guardada → cria-a sem avisar.
-   */
-  /**
-   * Referência das chaves partilhadas. Normalmente criada pela migração. Se faltar (instalação migrada por uma versão
-   * anterior desta app), é reconstruída a partir da cópia de segurança da migração — nunca a partir do conteúdo atual,
-   * que pode já incluir alterações de uma versão antiga.
+   * Referência das chaves partilhadas (dailymed_v2_shared). Campo __meta.verified:
+   *  - true:  criada pela migração, ou reconstruída a partir da cópia de segurança íntegra desta migração;
+   *  - false: não foi possível comprovar o estado anterior (sem cópia válida). O conteúdo atual é guardado só como ponto de
+   *           partida para detetar alterações futuras — nunca é apresentado como o estado original — e o utente é avisado.
+   * Uma referência existente e legível nunca é substituída aqui; só é atualizada chave a chave (gravações da v2 ou
+   * alteração antiga já avisada). Uma referência ilegível é guardada no diagnóstico antes de ser reconstruída.
    */
   function ensureSharedBaseline() {
     var map = readSharedFps();
-    if (map) return map;
-    var cur = {}; SHARED_KEYS.forEach(function (k) { cur[k] = sharedFp(localStorage.getItem(k)); });
-    {
-      // Sem referência (instalação migrada por uma versão anterior desta app): usa o conteúdo da cópia de segurança
-      // da migração, para não aceitar em silêncio alterações feitas depois dela.
-      var sc = readSchema(), bk = sc.backupKey ? readBackup(sc.backupKey) : null;
-      if (bk && bk.keys) map = sharedBaselineFrom(function (k) { return bk.keys[k] === undefined ? null : bk.keys[k]; });
-      else {
-        map = cur; // sem nenhuma referência possível: a partir de agora
-        if (canWrite()) diagnostics({ at: new Date().toISOString(), type: 'shared_baseline_without_reference' });
-      }
+    if (map && !map.__corrupt) {
+      var missing = SHARED_KEYS.filter(function (k) { return map[k] === undefined; });
+      if (!missing.length) return map;
+      // Referência parcial: completa as chaves em falta pela cópia de segurança, ou marca-as como não verificadas.
+      var bk0 = validMigrationBackup();
+      missing.forEach(function (k) {
+        if (bk0) map[k] = sharedFp(bk0.keys[k] === undefined ? null : bk0.keys[k]);
+        else { map[k] = sharedFp(localStorage.getItem(k)); map.__meta = Object.assign({}, map.__meta, { verified: false, unverifiedKeys: ((map.__meta && map.__meta.unverifiedKeys) || []).concat(k) }); }
+      });
+      if (!bk0) announceUnverified(missing, 'sem cópia de segurança válida');
       if (canWrite()) { try { localStorage.setItem(SHARED_FP_KEY, JSON.stringify(map)); } catch (e) { /* nada */ } }
+      return map;
     }
+    var corrupt = map && map.__corrupt;
+    if (corrupt && canWrite()) diagnostics({ at: new Date().toISOString(), type: 'shared_baseline_corrupt', raw: corrupt });
+    var bk = validMigrationBackup();
+    if (bk) {
+      map = sharedBaselineFrom(function (k) { return bk.keys[k] === undefined ? null : bk.keys[k]; });
+      map.__meta = { verified: true, source: 'backup', at: new Date().toISOString() };
+    } else {
+      map = sharedBaselineFrom(function (k) { return localStorage.getItem(k); });
+      map.__meta = { verified: false, source: 'unverified', at: new Date().toISOString(), unverifiedKeys: SHARED_KEYS.slice(), reason: corrupt ? 'referência ilegível e sem cópia de segurança válida' : 'sem cópia de segurança válida' };
+      announceUnverified(SHARED_KEYS, map.__meta.reason);
+    }
+    if (canWrite()) { try { localStorage.setItem(SHARED_FP_KEY, JSON.stringify(map)); } catch (e) { /* nada */ } }
     return map;
+  }
+  function announceUnverified(keys, reason) {
+    var labels = keys.map(function (k) { return SHARED_LABEL[k]; });
+    S.notices.sharedUnverified = 'Não foi possível verificar o estado anterior de: ' + labels.join(', ') + ' (' + reason + '). ' +
+      'Os dados atuais foram mantidos tal como estão, mas não é possível confirmar se foram alterados por uma versão antiga. A partir de agora, essas alterações voltam a ser detetadas.';
+    if (canWrite()) diagnostics({ at: new Date().toISOString(), type: 'shared_baseline_unverified', keys: keys, reason: reason });
+    if (channel && S.isWriter) channel.postMessage({ type: 'shared-unverified', from: tabId, text: S.notices.sharedUnverified });
+    emit('external', keys);
+  }
+  /** Estado da referência, para o ecrã de Definições. */
+  function sharedBaselineStatus() {
+    var m = readSharedFps();
+    if (!m) return { exists: false };
+    if (m.__corrupt) return { exists: true, corrupt: true };
+    return { exists: true, verified: !(m.__meta && m.__meta.verified === false), meta: m.__meta || null };
   }
   /*
    * Quem decide se uma gravação numa chave partilhada veio de uma versão antiga:
@@ -219,7 +260,7 @@
     var changed = SHARED_KEYS.filter(function (k) { return map[k] !== undefined && map[k] !== cur[k]; });
     var missing = SHARED_KEYS.filter(function (k) { return map[k] === undefined; });
     if ((changed.length || missing.length) && canWrite()) {
-      var next = {}; SHARED_KEYS.forEach(function (k) { next[k] = cur[k]; });
+      var next = { __meta: map.__meta }; SHARED_KEYS.forEach(function (k) { next[k] = cur[k]; });
       try { localStorage.setItem(SHARED_FP_KEY, JSON.stringify(next)); } catch (e) { /* nada */ }
     }
     if (!changed.length) return [];
@@ -256,6 +297,9 @@
         setTimeout(electWriter, 100); // volta à fila
       }
       if (msg.type === 'schema-changed') checkSchemaChange();
+      if (msg.type === 'shared-unverified' && msg.from !== tabId && mode() === 'v2' && typeof msg.text === 'string') {
+        S.notices.sharedUnverified = msg.text; emit('external', []);
+      }
       if (msg.type === 'shared-external' && msg.from !== tabId && mode() === 'v2' && typeof msg.text === 'string') {
         S.notices.sharedExternal = msg.text; emit('external', msg.keys || []);
       }
@@ -339,8 +383,10 @@
   }
 
   // ---------- impressões digitais (SHA-256) ----------
+  /** true se o browser tem SHA-256 (crypto.subtle). Sem ele, a migração e a recuperação não fazem escritas destrutivas. */
+  function hasSha256() { try { return !!(global.crypto && global.crypto.subtle && typeof global.crypto.subtle.digest === 'function'); } catch (e) { return false; } }
   function sha256Hex(text) {
-    if (!(global.crypto && crypto.subtle)) return Promise.resolve(null);
+    if (!hasSha256()) return Promise.resolve(null);
     var data = new TextEncoder().encode(text);
     return crypto.subtle.digest('SHA-256', data).then(function (buf) {
       return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
@@ -359,6 +405,7 @@
   /** Em modo v2: deteta alterações feitas às chaves v1 por um separador antigo. Nunca as aplica. */
   function checkExternalV1() {
     var st = getV2(); if (!st || !st.v1Sync || !st.v1Sync.fingerprints) return Promise.resolve(null);
+    if (!hasSha256()) return Promise.resolve(null); // sem SHA-256 não há comparação fiável: não se conclui nada
     var raw = readV1Raw();
     return fingerprints(raw).then(function (fp) {
       // Só as chaves de medicação (A). dailymed_medication_alerts não é usada pela v2: ignorada para não dar avisos falsos.
@@ -398,7 +445,7 @@
     var v1Size = 0; allDailymedKeys().forEach(function (k) { v1Size += (localStorage.getItem(k) || '').length; });
     return {
       ok: !!built.state, report: built.report, sizes: { v2: v2Size, images: imgSize, backup: v1Size },
-      locks: hasLocks, writer: S.isWriter, status: effectiveStatus(), loadedStatus: S.loadedStatus, hasV2Data: hasV2Data(),
+      locks: hasLocks, writer: S.isWriter, status: effectiveStatus(), loadedStatus: S.loadedStatus, hasV2Data: hasV2Data(), sha256: hasSha256(),
     };
   }
 
@@ -428,6 +475,7 @@
     onStep = onStep || function () {};
     if (!hasLocks) return Promise.reject(stepError('locks', 'Este browser não permite fazer a atualização com segurança.'));
     if (!S.isWriter) return Promise.reject(stepError('writer', 'A DailyMed está aberta noutro separador. Usa só um separador para atualizar.'));
+    if (!hasSha256()) return Promise.reject(stepError('crypto', CRYPTO_MSG));
     if (hasV2Data()) return Promise.reject(stepError('v2_exists', 'Já existem dados da versão 2 neste browser. A atualização não pode ser feita por cima deles.'));
     if (S.loadedStatus !== 'v1' || effectiveStatus() !== 'v1') return Promise.reject(stepError('status', 'Os dados não estão na versão 1.'));
     return navigator.locks.request('dailymed-migration', { mode: 'exclusive', ifAvailable: true }, function (lock) {
@@ -448,10 +496,24 @@
    * O diário vive em dailymed_schema, por isso sobrevive ao fecho do separador ou do browser.
    */
   var DERIVED_KEYS = [KEYS.images, KEYS.shared, KEYS.v2];
+  /**
+   * Identificador do conteúdo usado nas decisões de propriedade: só SHA-256.
+   * Conteúdo ausente → 'absent'. Se o SHA-256 não estiver disponível ou falhar, REJEITA (erro 'crypto'):
+   * uma falha da API nunca é confundida com conteúdo ausente, e nunca se usa um identificador fraco (FNV) como prova.
+   */
   function contentId(text) {
     if (text === null || text === undefined) return Promise.resolve('absent');
-    return sha256Hex(text).then(function (h) { return h ? 'sha256:' + h : 'fnv:' + V2.fnv1a32(text) + ':' + text.length; });
+    if (!hasSha256()) return Promise.reject(stepError('crypto', CRYPTO_MSG));
+    testFail('hash');
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (buf) {
+      var hex = Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      if (hex.length !== 64) throw stepError('crypto', CRYPTO_MSG);
+      return 'sha256:' + hex;
+    }, function (e) { throw stepError('crypto', CRYPTO_MSG, e); });
   }
+  var CRYPTO_MSG = 'Este browser não permite verificar a integridade dos dados (SHA-256). Para proteger os dados, a operação foi interrompida e nada foi alterado. Abre a DailyMed num browser atualizado (Chrome, Edge, Firefox ou Safari recentes), em https ou localhost.';
+  function isSha256Id(id) { return typeof id === 'string' && /^sha256:[0-9a-f]{64}$/.test(id); }
+  function isValidPre(id) { return id === 'absent' || isSha256Id(id); }
   function readBackup(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
   function sharedBaselineFrom(getter) { var m = {}; SHARED_KEYS.forEach(function (k) { m[k] = sharedFp(getter(k)); }); return m; }
   function pausePoint(name) {
@@ -464,18 +526,43 @@
    * uma chave que já está no estado anterior não é tocada. Devolve um relatório; nunca apaga conteúdo cuja origem não prova.
    */
   function rollbackDerived(marker) {
-    var report = { removed: [], restored: [], preserved: [], unchanged: [], foreignV2: false };
+    /*
+     * Para cada chave derivada, o resultado é um destes:
+     *  unchanged — já está no estado anterior (pre);
+     *  removed   — tinha exatamente o conteúdo da migração e antes não existia: apagada;
+     *  restored  — tinha exatamente o conteúdo da migração e antes existia: reposta da cópia de segurança (verificada por SHA-256);
+     *  preserved — conteúdo que não é nem o anterior nem o da migração: pertence a outra origem, fica intacto (justificado);
+     *  pending   — era da migração e devia voltar ao anterior, mas a reposição não foi possível (cópia ausente, corrompida,
+     *              com hash diferente, falha de escrita, diário inválido). A recuperação NÃO pode ser dada como concluída.
+     * Um erro de SHA-256 interrompe a reversão sem tocar em mais nada (rejeita com step 'crypto').
+     */
+    var report = { removed: [], restored: [], preserved: [], unchanged: [], pending: [], pendingReasons: {}, foreignV2: false };
     var keys = (marker.journal && marker.journal.keys) || null;
+    function pend(k, why) { report.pending.push(k); report.pendingReasons[k] = why; }
+    var backupCache;
+    function backupValue(k) {
+      if (backupCache === undefined) {
+        var raw = marker.backupKey ? localStorage.getItem(marker.backupKey) : null;
+        if (raw === null) backupCache = { error: 'cópia de segurança inexistente' };
+        else {
+          var b = null; try { b = JSON.parse(raw); } catch (e) { b = null; }
+          if (!b || b.format !== 'dailymed-backup-v1' || !b.keys || typeof b.keys !== 'object' || (marker.migrationId && b.migrationId !== marker.migrationId)) backupCache = { error: 'cópia de segurança corrompida ou de outra operação' };
+          else backupCache = { keys: b.keys };
+        }
+      }
+      if (backupCache.error) return { error: backupCache.error };
+      if (!Object.prototype.hasOwnProperty.call(backupCache.keys, k) || typeof backupCache.keys[k] !== 'string') return { error: 'a cópia de segurança não contém ' + k };
+      return { value: backupCache.keys[k] };
+    }
     var chain = Promise.resolve();
     DERIVED_KEYS.forEach(function (k) {
       chain = chain.then(function () {
         var cur = localStorage.getItem(k);
         var entry = keys ? keys[k] : null;
         if (!entry) {
-          // Sem diário para esta chave (passo não alcançado, ou marcador de uma versão anterior da app).
+          // Sem diário para esta chave (marcador de uma versão anterior da app).
           if (cur === null) { report.unchanged.push(k); return; }
           if (k === KEYS.v2) {
-            // Compatibilidade: marcador sem diário — só se aceita como da migração se o migrationId interno coincidir.
             var v2 = null; try { v2 = JSON.parse(cur); } catch (e) { v2 = null; }
             if (!keys && v2 && v2.migration && marker.migrationId && v2.migration.migrationId === marker.migrationId) {
               testFail('recover-remove'); localStorage.removeItem(k); report.removed.push(k); return;
@@ -484,24 +571,52 @@
           }
           report.preserved.push(k); return;
         }
+        if (!isValidPre(entry.pre) || (entry.intent !== null && !isSha256Id(entry.intent))) {
+          // Diário sem SHA-256 válido (ex.: identificador fraco): não serve de prova. Se a chave mudou, fica pendente.
+          return contentId(cur).then(function (curId) {
+            if (curId === entry.pre) { report.unchanged.push(k); return; }
+            pend(k, 'diário sem identificador SHA-256 válido'); if (k === KEYS.v2) report.foreignV2 = true;
+          });
+        }
         return contentId(cur).then(function (curId) {
           if (curId === entry.pre) { report.unchanged.push(k); return; }
-          if (!entry.intent || curId !== entry.intent) { report.preserved.push(k); if (k === KEYS.v2) report.foreignV2 = true; return; }
-          if (entry.pre === 'absent') { testFail('recover-remove'); localStorage.removeItem(k); report.removed.push(k); return; }
-          // Existia conteúdo antes: repõe-se a partir da cópia de segurança, só se a cópia tiver exatamente esse conteúdo.
-          var backup = readBackup(marker.backupKey);
-          var prev = backup && backup.keys ? backup.keys[k] : undefined;
-          return contentId(prev === undefined ? null : prev).then(function (prevId) {
-            if (prev === undefined || prevId !== entry.pre) { report.preserved.push(k); report.restoreFailed = (report.restoreFailed || []).concat(k); return; }
-            testFail('recover-restore');
-            localStorage.setItem(k, prev);
-            if (localStorage.getItem(k) !== prev) throw stepError('recover', 'Não foi possível repor ' + k + '.');
+          if (!entry.intent || curId !== entry.intent) {
+            // Nem o conteúdo anterior nem o da migração: outra origem. Preservado, não é tratado como da migração.
+            report.preserved.push(k); if (k === KEYS.v2) report.foreignV2 = true; return;
+          }
+          if (entry.pre === 'absent') {
+            try { testFail('recover-remove'); localStorage.removeItem(k); } catch (e) { pend(k, 'falha ao remover: ' + (e.message || e.name)); return; }
+            if (localStorage.getItem(k) !== null) { pend(k, 'a remoção não ficou feita'); return; }
+            report.removed.push(k); return;
+          }
+          // Existia conteúdo antes: repõe-se a partir da cópia de segurança, só se a cópia tiver exatamente esse conteúdo (SHA-256).
+          var bv = backupValue(k);
+          if (bv.error) { pend(k, bv.error); return; }
+          return contentId(bv.value).then(function (prevId) {
+            if (prevId !== entry.pre) { pend(k, 'o conteúdo da cópia de segurança não corresponde ao registado (SHA-256 diferente)'); return; }
+            try {
+              testFail('recover-restore');
+              testFail('recover-restore:' + k);
+              localStorage.setItem(k, bv.value);
+            } catch (e) { pend(k, 'falha ao repor: ' + (e.message || e.name)); return; }
+            if (localStorage.getItem(k) !== bv.value) { pend(k, 'a reposição não ficou gravada'); return; }
             report.restored.push(k);
           });
         });
       });
     });
     return chain.then(function () { try { localStorage.removeItem(KEYS.probe); } catch (e) { /* bloco temporário, nome reservado */ } return report; });
+  }
+
+  /** A recuperação/reversão só está concluída se não houver reposições pendentes nem dados v2 de outra origem. */
+  function rollbackComplete(rb) { return !!rb && !rb.foreignV2 && rb.pending.length === 0; }
+  /** Regista no marcador (que continua "migrating") o que ficou pendente. Não toca em dados. */
+  function markRecoveryPending(marker, rb, where) {
+    var m = Object.assign({}, marker, { recoveryPending: { at: new Date().toISOString(), where: where, keys: rb.pending, reasons: rb.pendingReasons } });
+    try { writeSchemaDirect(m); } catch (e) { /* o marcador continua "migrating" de qualquer forma */ }
+    diagnostics({ at: m.recoveryPending.at, type: 'recovery_pending', where: where, keys: rb.pending, reasons: rb.pendingReasons, migrationId: marker.migrationId || null });
+    S.notices.recoveryFailed = { keys: rb.pending, reasons: rb.pendingReasons };
+    emit('notice', 'recoveryFailed');
   }
 
   function runMigration(onStep) {
@@ -539,7 +654,9 @@
       // qualquer alteração posterior por uma versão antiga é detetada depois da ativação, mesmo sem recarregar.
       texts = {};
       texts[KEYS.images] = JSON.stringify(built.images);
-      texts[KEYS.shared] = JSON.stringify(sharedBaselineFrom(function (k) { return localStorage.getItem(k); }));
+      var baseline = sharedBaselineFrom(function (k) { return localStorage.getItem(k); });
+      baseline.__meta = { verified: true, source: 'migration', at: new Date().toISOString(), migrationId: migrationId };
+      texts[KEYS.shared] = JSON.stringify(baseline);
       texts[KEYS.v2] = JSON.stringify(built.state);
       at('space', 'A verificar o espaço disponível…');
       spaceProbe(texts[KEYS.v2].length + texts[KEYS.images].length + texts[KEYS.shared].length);
@@ -554,6 +671,7 @@
       if (pausePoint('after-images')) return never();
       testFail('write-shared');
       localStorage.setItem(KEYS.shared, texts[KEYS.shared]);
+      if (pausePoint('after-shared')) return never();
       testFail('write-v2');
       // Última verificação antes de gravar: nunca escrever por cima de dados v2 que tenham aparecido entretanto.
       if (hasV2Data()) throw stepError('v2_exists', 'Apareceram dados da versão 2 durante a atualização. Nada foi substituído.');
@@ -587,17 +705,23 @@
       return (ours ? rollbackDerived(schemaNow) : Promise.resolve(null)).then(function (rb) {
         info.rollback = rb;
         if (ours) {
-          if (rb && rb.foreignV2) {
-            // Há dados v2 que não são desta migração: fica "migrating" e a recuperação no arranque põe em "damaged", sem apagar.
+          if (!rollbackComplete(rb)) {
+            // Reposição pendente ou dados v2 de outra origem: fica "migrating" (nada mais é apagado nem substituído);
+            // a recuperação no arranque seguinte tenta de novo.
             info.schemaRestoreFailed = true;
+            if (rb && rb.pending.length) { info.restorePending = rb.pending; markRecoveryPending(schemaNow, rb, 'reversao_imediata'); }
           } else {
             try { writeSchemaDirect({ status: 'v1', lastError: info, backupKey: backupKey }); S.loadedStatus = 'v1'; }
             catch (e) { info.schemaRestoreFailed = true; /* fica "migrating": a recuperação no arranque seguinte trata disto */ }
           }
         } else if (schemaNow.status === 'v1') { S.loadedStatus = 'v1'; }
-      }, function (rbErr) { info.rollbackError = rbErr.message; info.schemaRestoreFailed = true; }).then(function () {
+      }, function (rbErr) {
+        info.rollbackError = rbErr.message; info.schemaRestoreFailed = true;
+        S.notices.recoveryFailed = { error: rbErr.message }; emit('notice', 'recoveryFailed');
+      }).then(function () {
         S.migrator = false;
         if (channel) channel.postMessage({ type: 'schema-changed' });
+        if (info.schemaRestoreFailed) emit('notice', 'recoveryFailed'); // redesenha os avisos já sem o estado "a migrar"
         var e2 = stepError(info.step, err.message, err); e2.info = info; throw e2;
       });
     });
@@ -622,6 +746,11 @@
           emit('damaged', 'migrating_with_foreign_v2');
           return false;
         }
+        if (rb.pending.length) {
+          // Uma reposição necessária não foi feita: a recuperação NÃO está concluída. Fica "migrating", sem mais alterações.
+          markRecoveryPending(cur, rb, 'arranque');
+          return false;
+        }
         writeSchemaDirect({ status: 'v1', recoveredAt: new Date().toISOString(), lastError: { step: 'interrompida', message: 'A atualização anterior foi interrompida.' },
           backupKey: cur.backupKey || (cur.migrationId ? BACKUP_PREFIX + cur.migrationId : null), recovery: rb });
         if (rb.preserved.length) diagnostics({ at: new Date().toISOString(), type: 'recovery_preserved', keys: rb.preserved, migrationId: cur.migrationId || null });
@@ -632,8 +761,8 @@
         return true;
       });
     }).catch(function (e) {
-      diagnostics({ at: new Date().toISOString(), type: 'recovery_failed', message: e.message });
-      S.notices.recoveryFailed = true; emit('notice', 'recoveryFailed');
+      diagnostics({ at: new Date().toISOString(), type: 'recovery_failed', step: e.step || null, message: e.message });
+      S.notices.recoveryFailed = { error: e.message, crypto: e.step === 'crypto' }; emit('notice', 'recoveryFailed');
       if (global.console) console.warn('DailyMed: recuperação não concluída; será retomada no próximo arranque.', e);
       return false;
     });
@@ -736,6 +865,6 @@
     getImage: getImage, putImage: putImage, cleanupOrphanImages: cleanupOrphanImages,
     preflight: preflight, migrate: migrate, recoverIfInterrupted: recoverIfInterrupted, checkExternalV1: checkExternalV1,
     requestHandover: requestHandover, downloadExport: downloadExport, buildExport: buildExport, dismissNotice: dismissNotice,
-    backupKeys: backupKeys, readSchema: readSchema, assessInstallation: assessInstallation, effectiveStatus: effectiveStatus, repairMarker: repairMarker,
+    backupKeys: backupKeys, readSchema: readSchema, assessInstallation: assessInstallation, hasSha256: hasSha256, sharedBaselineStatus: sharedBaselineStatus, effectiveStatus: effectiveStatus, repairMarker: repairMarker,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

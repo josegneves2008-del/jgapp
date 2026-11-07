@@ -84,8 +84,12 @@ var V2UI = (function () {
       b('danger', 'A DailyMed foi atualizada ou alterada noutro separador. Este separador já não pode gravar. Recarrega a página para continuar.',
         '<button type="button" class="dm-banner-btn" data-action="reload">Recarregar</button>');
     } else if (s.blockReason === 'migrating' && s.notices.recoveryFailed) {
-      b('danger', 'A recuperação de uma atualização interrompida não terminou. Nada foi apagado: os dados antigos e a cópia de segurança estão guardados. Recarrega a página para tentar de novo.',
-        '<button type="button" class="dm-banner-btn" data-action="reload">Recarregar</button>');
+      var rf = s.notices.recoveryFailed, KEYLBL = { dailymed_v2_images: 'fotografias', dailymed_v2_shared: 'referência dos dados partilhados', dailymed_v2: 'dados da versão 2' };
+      var detail = rf.keys && rf.keys.length ? ' Não foi possível repor: ' + rf.keys.map(function (k) { return (KEYLBL[k] || k) + ' (' + (rf.reasons && rf.reasons[k] ? rf.reasons[k] : 'motivo desconhecido') + ')'; }).join('; ') + '.' :
+        (rf.crypto ? ' ' + rf.error : '');
+      b('danger', 'Recuperação incompleta: a atualização interrompida ainda não foi revertida por completo.' + esc(detail) +
+        ' Nada mais foi apagado ou substituído, e a app fica só de leitura até a recuperação terminar. Descarrega uma cópia dos dados em Definições e recarrega a página para tentar de novo.',
+        '<button type="button" class="dm-banner-btn" data-action="reload" id="btn-recovery-retry">Tentar de novo</button>');
     } else if (s.blockReason === 'migrating') {
       b('warning', 'A atualização dos dados está a decorrer noutro separador. Este separador está só de leitura.');
     } else if (s.blockReason === 'other_tab') {
@@ -101,6 +105,7 @@ var V2UI = (function () {
     if (s.notices.recovered) b('warning', 'A atualização anterior foi interrompida. Os teus dados antigos estão intactos e a app continua na versão anterior.',
       '<button type="button" class="dm-banner-btn" data-action="dismiss" data-notice="recovered">Fechar</button>');
     if (s.notices.external) b('warning', esc(s.notices.external), '<button type="button" class="dm-banner-btn" data-action="dismiss" data-notice="external">Fechar</button>');
+    if (s.notices.sharedUnverified) b('warning', esc(s.notices.sharedUnverified), '<button type="button" class="dm-banner-btn" data-action="dismiss" data-notice="sharedUnverified">Fechar</button>');
     if (s.notices.sharedExternal) b('warning', esc(s.notices.sharedExternal), '<button type="button" class="dm-banner-btn" data-action="dismiss" data-notice="sharedExternal">Fechar</button>');
     return out.length ? '<div id="dm-banners" class="dm-banners">' + out.join('') + '</div>' : '<div id="dm-banners"></div>';
   }
@@ -358,8 +363,9 @@ var V2UI = (function () {
     var c = pre.report.counts;
     var warn = pre.report.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('');
     var err = pre.report.errors.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('');
-    var can = pre.ok && pre.locks && s.isWriter && !s.blockReason;
-    var blockedMsg = !pre.locks ? 'Este browser não suporta Web Locks: a atualização não pode ser feita com segurança aqui. Atualiza o browser.'
+    var can = pre.ok && pre.locks && pre.sha256 && s.isWriter && !s.blockReason;
+    var blockedMsg = !pre.sha256 ? 'Este browser não permite verificar a integridade dos dados (SHA-256). Para proteger os teus dados, a atualização não pode ser feita aqui. Abre a DailyMed num browser atualizado.'
+      : !pre.locks ? 'Este browser não suporta Web Locks: a atualização não pode ser feita com segurança aqui. Atualiza o browser.'
       : (!s.isWriter ? 'A DailyMed está aberta noutro separador. Fecha os outros separadores (ou toca em "Usar este separador") antes de atualizar.' : '');
     var progress = migrationUi.log.length ? '<ol class="migration-log" id="migration-log">' + migrationUi.log.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ol>' : '';
     var outcome = '';
@@ -399,6 +405,9 @@ var V2UI = (function () {
     var writer = s.blockReason ? 'Só de leitura' : 'Pode gravar';
     return '<section class="p-4 rounded-xl border border-gray-200 space-y-2" id="data-section"><p class="font-medium text-black">Dados</p>' +
       '<p class="text-sm" id="data-mode">' + esc(modeTxt) + '</p><p class="text-sm" id="data-writer">Este separador: ' + esc(writer) + '</p>' +
+      (s.mode === 'v2' ? (function () { var b0 = DMStore.sharedBaselineStatus();
+        return '<p class="text-sm" id="data-shared-ref" data-verified="' + (b0.exists && b0.verified ? 'true' : 'false') + '">Referência dos dados partilhados (definições, reciclagem, viagem): ' +
+          (!b0.exists ? 'ainda não criada' : b0.corrupt ? 'ilegível' : b0.verified ? 'verificada' : 'não verificada (sem cópia de segurança válida)') + '</p>'; })() : '') +
       '<button type="button" class="btn-outline w-full" data-action="export">Descarregar cópia dos dados</button>' +
       (s.loadedStatus === 'damaged' ? '<a href="#atualizar-dados" class="btn-primary w-full" id="link-recovery-settings">Recuperação dos dados</a>'
         : (s.mode === 'v1' ? '<a href="#atualizar-dados" class="btn-primary w-full" id="link-migrate">Atualizar para a versão 2</a>' : '')) + '</section>';
