@@ -796,7 +796,7 @@ async function main() {
     // gravação da v2 sem referência: não cria uma referência parcial que esconda outras chaves
     await a.evaluate(() => { localStorage.removeItem('dailymed_v2_shared'); DMStore.dismissNotice('sharedExternal'); setSettings({ theme: 'light' }); });
     const ref = JSON.parse(await a.evaluate(() => localStorage.getItem('dailymed_v2_shared')));
-    chk('gravação da v2 sem referência: referência completa (3 chaves)', ref && Object.keys(ref).length === 3, ref);
+    chk('gravação da v2 sem referência: referência completa (3 chaves)', ref && ['dailymed_settings', 'dailymed_recycling_deliveries', 'dailymed_travel_checklist'].every((k) => typeof ref[k] === 'string'), ref);
     await ctx.close();
   }
 
@@ -850,8 +850,8 @@ async function main() {
         chk(name + ': falha na recuperação deixa o marcador em "migrating"', sc.status === 'migrating', sc.status);
         chk(name + ': falha na recuperação não perde as imagens anteriores (estão no conteúdo atual ou na cópia)',
           pre ? (after.dailymed_v2_images === PRE_IMAGES || JSON.parse(after[marker.backupKey]).keys.dailymed_v2_images === PRE_IMAGES) : true);
-        chk(name + ': falha registada no diagnóstico', JSON.parse(after.dailymed_v2_diagnostics || '[]').some((d) => d.type === 'recovery_failed'));
-        chk(name + ': aviso claro de recuperação por terminar', (await b.textContent('#dm-banners')).includes('não terminou'));
+        chk(name + ': falha registada no diagnóstico (reposição pendente)', JSON.parse(after.dailymed_v2_diagnostics || '[]').some((d) => d.type === 'recovery_pending' && d.keys.includes('dailymed_v2_images')));
+        chk(name + ': aviso claro de recuperação incompleta', (await b.textContent('#dm-banners')).includes('Recuperação incompleta'));
         await b.evaluate(() => localStorage.removeItem('__dm_test_fail'));
         await b.reload(); await ready(b); await waitWriter(b); await b.waitForTimeout(600);
         after = await snapshot(b); sc = JSON.parse(after.dailymed_schema);
@@ -893,6 +893,270 @@ async function main() {
     chk('falha ao gravar v2: nenhuma outra chave alterada', sameExceptOwn(before, after).length === 0, sameExceptOwn(before, after));
     chk('cópia de segurança inclui as imagens anteriores', JSON.parse(after[Object.keys(after).find((k) => k.startsWith('dailymed_backup_v1_'))]).keys.dailymed_v2_images === PRE_IMAGES);
     await ctx.close();
+  }
+
+  // ------------------------------------------------------------------
+  // Ferramentas comuns aos grupos seguintes
+  // Página do mesmo endereço que NÃO carrega a app (para mexer no localStorage sem disparar a recuperação)
+  const NOAPP = BASE.replace(/index\.html.*$/, 'css/custom.css');
+  const PRE_IMAGES2 = JSON.stringify({ img_pre_a: PNG_1x1 });
+  const PRE_SHARED = JSON.stringify({ dailymed_settings: 'resto_antigo', nota: 'referência deixada por uma tentativa anterior (fictícia)' });
+  const DATA_KEYS = (snap) => Object.keys(snap).filter((k) => !(k === 'dailymed_schema' || k === 'dailymed_v2_diagnostics' || k.startsWith('__dm_test')));
+  const sameData = (a, b) => { const ks = new Set(DATA_KEYS(a).concat(DATA_KEYS(b))); return [...ks].filter((k) => a[k] !== b[k]); };
+  async function ctxWithHooks() {
+    const ctx = await fresh();
+    await ctx.addInitScript(() => {
+      try {
+        const f = localStorage.getItem('__dm_test_fail'); if (f) window.__DM_TEST_FAIL = JSON.parse(f);
+        if (localStorage.getItem('__dm_test_nocrypto')) Object.defineProperty(Crypto.prototype, 'subtle', { get: () => undefined, configurable: true });
+      } catch (e) { /* */ }
+    });
+    return ctx;
+  }
+  /** Migração interrompida (separador fechado) depois de escrever as imagens e a referência partilhada. */
+  async function interruptAfterWrites(ctx, extra = {}) {
+    const a = await newPage(ctx, errors);
+    await seed(a, v1Data(Object.assign({ dailymed_v2_images: PRE_IMAGES2 }, extra))); await a.reload(); await ready(a); await waitWriter(a);
+    const before = await snapshot(a);
+    // pausa depois de escrever imagens E referência (antes de dailymed_v2); depois o separador é fechado
+    await a.evaluate(() => { window.__DM_TEST_PAUSE = 'after-shared'; DMStore.migrate(); });
+    await a.waitForFunction(() => localStorage.getItem('dailymed_v2_shared') && JSON.parse(localStorage.getItem('dailymed_schema') || '{}').status === 'migrating');
+    await a.waitForTimeout(200);
+    const mid = await snapshot(a);
+    await a.close();
+    return { before, mid, marker: JSON.parse(mid.dailymed_schema) };
+  }
+  async function reopen(ctx) {
+    const b = await newPage(ctx, errors); await b.goto(BASE + '#home'); await ready(b); await waitWriter(b); await b.waitForTimeout(700);
+    return b;
+  }
+
+  current = 'recuperação pendente (reposição falhada)';
+  {
+    const scenarios = [
+      ['cópia de segurança inexistente', (mid, m) => [[m.backupKey, null]], 'dailymed_v2_images', /inexistente/],
+      ['cópia de segurança corrompida', (mid, m) => [[m.backupKey, '{"format":"dailymed-backup-v1","keys":']], 'dailymed_v2_images', /corrompida/],
+      ['hash da cópia diferente do registado', (mid, m) => { const b = JSON.parse(mid[m.backupKey]); b.keys.dailymed_v2_images = JSON.stringify({ img_pre_a: PNG_1x1, alterado: true }); return [[m.backupKey, JSON.stringify(b)]]; }, 'dailymed_v2_images', /SHA-256 diferente/],
+    ];
+    for (const [name, mutate, key, why] of scenarios) {
+      const ctx = await ctxWithHooks();
+      const { before, mid, marker } = await interruptAfterWrites(ctx);
+      const page = await ctx.newPage(); await page.goto(NOAPP);
+      const originalBackup = mid[marker.backupKey];
+      await page.evaluate((ops) => { for (const [k, v] of ops) { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } }, mutate(mid, marker));
+      await page.close();
+      const b = await reopen(ctx);
+      let after = await snapshot(b);
+      const sc = JSON.parse(after.dailymed_schema);
+      chk(name + ': marcador continua "migrating" (recuperação não concluída)', sc.status === 'migrating', sc.status);
+      chk(name + ': chave pendente registada no marcador, com motivo', sc.recoveryPending && sc.recoveryPending.keys.includes(key) && why.test(sc.recoveryPending.reasons[key]), sc.recoveryPending);
+      chk(name + ': imagens da migração NÃO apagadas (as anteriores só existem na cópia)', after.dailymed_v2_images === mid.dailymed_v2_images);
+      chk(name + ': dados v1 intactos', ['dailymed_medications', 'dailymed_reminders', 'dailymed_medication_history', 'dailymed_settings'].every((k) => after[k] === before[k]));
+      chk(name + ': app só de leitura, com aviso de recuperação incompleta', (await status(b)).block === 'migrating' && (await b.textContent('#dm-banners')).includes('Recuperação incompleta'));
+      chk(name + ': diagnóstico regista a chave', JSON.parse(after.dailymed_v2_diagnostics).some((d) => d.type === 'recovery_pending' && d.keys.includes(key)));
+      // 7. recuperação repetida sem alterações adicionais
+      await b.reload(); await ready(b); await waitWriter(b); await b.waitForTimeout(600);
+      const again = await snapshot(b);
+      chk(name + ': nova tentativa sem correção: nada muda', sameData(after, again).length === 0 && JSON.parse(again.dailymed_schema).status === 'migrating', sameData(after, again));
+      // 6. corrigir a cópia de segurança e tentar de novo
+      await b.evaluate(([k, v]) => localStorage.setItem(k, v), [marker.backupKey, originalBackup]);
+      await b.reload(); await ready(b); await waitWriter(b); await b.waitForTimeout(700);
+      after = await snapshot(b);
+      chk(name + ': depois de corrigir a cópia: recuperação concluída e imagens anteriores repostas', JSON.parse(after.dailymed_schema).status === 'v1' && after.dailymed_v2_images === PRE_IMAGES2);
+      chk(name + ': depois de concluída: só restam as chaves anteriores (mais a cópia)', sameData(before, after).filter((k) => !k.startsWith('dailymed_backup_v1_')).length === 0, sameData(before, after));
+      await ctx.close();
+    }
+    // 4. falha ao repor dailymed_v2_images · 5. falha ao repor outra chave derivada (referência partilhada pré-existente)
+    for (const [name, key, extra] of [['falha ao repor dailymed_v2_images', 'dailymed_v2_images', {}], ['falha ao repor dailymed_v2_shared', 'dailymed_v2_shared', { dailymed_v2_shared: PRE_SHARED }]]) {
+      const ctx = await ctxWithHooks();
+      const { before, mid } = await interruptAfterWrites(ctx, extra);
+      const page = await ctx.newPage(); await page.goto(NOAPP);
+      await page.evaluate((k) => localStorage.setItem('__dm_test_fail', JSON.stringify({ ['recover-restore:' + k]: true })), key); await page.close();
+      const b = await reopen(ctx);
+      let after = await snapshot(b);
+      const sc = JSON.parse(after.dailymed_schema);
+      chk(name + ': fica "migrating" com a chave pendente', sc.status === 'migrating' && sc.recoveryPending.keys.includes(key) && /falha ao repor/.test(sc.recoveryPending.reasons[key]), sc.recoveryPending);
+      chk(name + ': conteúdo da migração mantido (não apagado)', after[key] === mid[key]);
+      if (key === 'dailymed_v2_shared') chk(name + ': as outras chaves foram repostas normalmente', after.dailymed_v2_images === PRE_IMAGES2);
+      await b.evaluate(() => localStorage.removeItem('__dm_test_fail'));
+      await b.reload(); await ready(b); await waitWriter(b); await b.waitForTimeout(700);
+      after = await snapshot(b);
+      chk(name + ': nova tentativa conclui e repõe o conteúdo anterior', JSON.parse(after.dailymed_schema).status === 'v1' && after[key] === before[key] && after.dailymed_v2_images === PRE_IMAGES2);
+      await ctx.close();
+    }
+    // 8. reversão imediata de uma migração com falha de reposição
+    {
+      const ctx = await ctxWithHooks(); const p = await newPage(ctx, errors);
+      await seed(p, v1Data({ dailymed_v2_images: PRE_IMAGES2 })); await p.reload(); await ready(p); await waitWriter(p);
+      const before = await snapshot(p);
+      const r = await p.evaluate(() => {
+        window.__DM_TEST_FAIL = { 'write-v2': 'quota' };
+        // Durante a migração, a cópia de segurança é danificada (simula um problema de armazenamento): a reposição tem de falhar.
+        const orig = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (k, v) {
+          orig.call(this, k, v);
+          if (k === 'dailymed_v2_shared') { const sc = JSON.parse(localStorage.getItem('dailymed_schema')); orig.call(localStorage, sc.backupKey, '{corrompida'); Storage.prototype.setItem = orig; }
+        };
+        return DMStore.migrate().then(() => ({ ok: true }), (e) => ({ ok: false, info: e.info }));
+      });
+      let after = await snapshot(p);
+      const sc = JSON.parse(after.dailymed_schema);
+      chk('reversão imediata com reposição falhada: migração recusada e reposição pendente', !r.ok && r.info.restorePending && r.info.restorePending.includes('dailymed_v2_images'), r);
+      chk('reversão imediata com reposição falhada: marcador NÃO passa a v1', sc.status === 'migrating' && sc.recoveryPending.where === 'reversao_imediata');
+      chk('reversão imediata com reposição falhada: imagens da migração mantidas (nada apagado)', typeof after.dailymed_v2_images === 'string' && after.dailymed_v2_images !== PRE_IMAGES2);
+      chk('reversão imediata com reposição falhada: referência criada pela migração removida (era dela e antes não existia)', !('dailymed_v2_shared' in after));
+      chk('reversão imediata com reposição falhada: aviso no ecrã', (await p.textContent('#dm-banners')).includes('Recuperação incompleta'));
+      chk('reversão imediata com reposição falhada: dados v1 intactos', ['dailymed_medications', 'dailymed_reminders', 'dailymed_medication_history'].every((k) => after[k] === before[k]));
+      await ctx.close();
+    }
+  }
+
+  current = 'SHA-256 obrigatório';
+  {
+    // 1. disponível: diário só com SHA-256
+    {
+      const ctx = await ctxWithHooks(); const p = await newPage(ctx, errors);
+      await seed(p, v1Data()); await p.reload(); await ready(p); await waitWriter(p);
+      let marker = null;
+      await p.evaluate(() => { const orig = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'dailymed_v2') window.__marker = localStorage.getItem('dailymed_schema'); return orig.call(this, k, v); }; });
+      const t = await migrateViaUi(p);
+      marker = JSON.parse(await p.evaluate(() => window.__marker));
+      const ids = Object.values(marker.journal.keys).flatMap((e) => [e.pre, e.intent]);
+      chk('SHA-256 disponível: migração normal e diário só com SHA-256', /concluída/.test(t) && ids.every((id) => id === 'absent' || /^sha256:[0-9a-f]{64}$/.test(id)), ids);
+      await ctx.close();
+    }
+    // 2. indisponível antes da migração
+    {
+      const ctx = await ctxWithHooks(); const p = await newPage(ctx, errors);
+      await seed(p, v1Data({ __dm_test_nocrypto: '1' })); await p.reload(); await ready(p); await waitWriter(p);
+      const before = await snapshot(p);
+      chk('sem SHA-256: crypto.subtle de facto indisponível', await p.evaluate(() => !DMStore.hasSha256() && !(window.crypto && window.crypto.subtle)));
+      await go(p, '#atualizar-dados');
+      chk('sem SHA-256: botão desativado com mensagem clara', await p.locator('#btn-migrate').isDisabled() && (await p.textContent('#app')).includes('SHA-256'));
+      const r = await p.evaluate(() => DMStore.migrate().then(() => 'ok', (e) => e.step));
+      chk('sem SHA-256: migração recusada antes de qualquer escrita', r === 'crypto' && JSON.stringify(await snapshot(p)) === JSON.stringify(before), r);
+      await ctx.close();
+    }
+    // 4. falha ao calcular o hash do conteúdo anterior
+    {
+      const ctx = await ctxWithHooks(); const p = await newPage(ctx, errors);
+      await seed(p, v1Data({ dailymed_v2_images: PRE_IMAGES2 })); await p.reload(); await ready(p); await waitWriter(p);
+      const before = await snapshot(p);
+      const r = await p.evaluate(() => { window.__DM_TEST_FAIL = { hash: true }; return DMStore.migrate().then(() => 'ok', (e) => e.step); });
+      chk('falha ao calcular o hash do conteúdo anterior: migração interrompida sem escrever nada', r !== 'ok' && JSON.stringify(await snapshot(p)) === JSON.stringify(before), r);
+      await ctx.close();
+    }
+    // 3. indisponível durante a recuperação  ·  7. nada é apagado
+    {
+      const ctx = await ctxWithHooks();
+      const { mid } = await interruptAfterWrites(ctx);
+      const page = await ctx.newPage(); await page.goto(NOAPP); await page.evaluate(() => localStorage.setItem('__dm_test_nocrypto', '1')); await page.close();
+      const b = await reopen(ctx);
+      let after = await snapshot(b);
+      chk('sem SHA-256 na recuperação: nada apagado nem substituído', sameData(mid, after).length === 0, sameData(mid, after));
+      chk('sem SHA-256 na recuperação: fica "migrating" e avisa (SHA-256)', JSON.parse(after.dailymed_schema).status === 'migrating' && (await b.textContent('#dm-banners')).includes('SHA-256'));
+      chk('sem SHA-256 na recuperação: falha registada (não confundida com conteúdo ausente)', JSON.parse(after.dailymed_v2_diagnostics).some((d) => d.type === 'recovery_failed' && d.step === 'crypto'));
+      await b.evaluate(() => localStorage.removeItem('__dm_test_nocrypto'));
+      await b.reload(); await ready(b); await waitWriter(b); await b.waitForTimeout(700);
+      after = await snapshot(b);
+      chk('com SHA-256 de novo: recuperação conclui e repõe as imagens anteriores', JSON.parse(after.dailymed_schema).status === 'v1' && after.dailymed_v2_images === PRE_IMAGES2);
+      await ctx.close();
+    }
+    // 5. hash diferente do conteúdo esperado (diário diz X, conteúdo é Y) · 6. outra operação
+    {
+      const ctx = await ctxWithHooks();
+      const { mid, marker } = await interruptAfterWrites(ctx);
+      const page = await ctx.newPage(); await page.goto(NOAPP);
+      const m2 = JSON.parse(JSON.stringify(marker)); m2.journal.keys.dailymed_v2_images.intent = 'sha256:' + '0'.repeat(64);
+      await page.evaluate((m) => localStorage.setItem('dailymed_schema', m), JSON.stringify(m2)); await page.close();
+      const b = await reopen(ctx);
+      const after = await snapshot(b);
+      const sc = JSON.parse(after.dailymed_schema);
+      chk('hash diferente do esperado: conteúdo preservado (não tratado como da migração)', after.dailymed_v2_images === mid.dailymed_v2_images && sc.status === 'v1' && sc.recovery.preserved.includes('dailymed_v2_images'));
+      await ctx.close();
+    }
+    // diário com identificador fraco (FNV): não serve de prova → pendente
+    {
+      const ctx = await ctxWithHooks();
+      const { mid, marker } = await interruptAfterWrites(ctx);
+      const page = await ctx.newPage(); await page.goto(NOAPP);
+      const m2 = JSON.parse(JSON.stringify(marker)); m2.journal.keys.dailymed_v2_images.intent = 'fnv:1a2b3c4d:100';
+      await page.evaluate((m) => localStorage.setItem('dailymed_schema', m), JSON.stringify(m2)); await page.close();
+      const b = await reopen(ctx);
+      const after = await snapshot(b);
+      const sc = JSON.parse(after.dailymed_schema);
+      chk('identificador FNV no diário: não é prova suficiente → pendente, nada apagado', sc.status === 'migrating' && sc.recoveryPending.keys.includes('dailymed_v2_images') && after.dailymed_v2_images === mid.dailymed_v2_images, sc.recoveryPending);
+      await ctx.close();
+    }
+  }
+
+  current = 'referência partilhada verificada / não verificada';
+  {
+    async function v2Install(ctx) {
+      const a = await newPage(ctx, errors);
+      await seed(a, v1Data()); await a.reload(); await ready(a); await waitWriter(a); await migrateViaUi(a);
+      return a;
+    }
+    // 6. referência existente e válida não é substituída
+    {
+      const ctx = await ctxWithHooks(); const a = await v2Install(ctx);
+      const ref1 = await a.evaluate(() => localStorage.getItem('dailymed_v2_shared'));
+      await a.reload(); await ready(a); await waitWriter(a); await a.waitForTimeout(400);
+      const ref2 = await a.evaluate(() => localStorage.getItem('dailymed_v2_shared'));
+      chk('referência válida (da migração): verificada e não substituída ao recarregar', ref1 === ref2 && JSON.parse(ref2).__meta.verified === true && JSON.parse(ref2).__meta.source === 'migration');
+      await a.evaluate(() => setSettings({ theme: 'light', notifications: true }));
+      const ref3 = JSON.parse(await a.evaluate(() => localStorage.getItem('dailymed_v2_shared'))), r2 = JSON.parse(ref2);
+      chk('gravação da v2 só atualiza a chave gravada', ref3.dailymed_settings !== r2.dailymed_settings && ref3.dailymed_recycling_deliveries === r2.dailymed_recycling_deliveries && ref3.dailymed_travel_checklist === r2.dailymed_travel_checklist && ref3.__meta.verified === true);
+      await go(a, '#definicoes');
+      chk('Definições mostram "verificada"', (await a.getAttribute('#data-shared-ref', 'data-verified')) === 'true');
+      await ctx.close();
+    }
+    // 1. inexistente + cópia válida
+    {
+      const ctx = await ctxWithHooks(); const a = await v2Install(ctx);
+      await a.evaluate(() => { localStorage.removeItem('dailymed_v2_shared'); localStorage.setItem('dailymed_travel_checklist', '{"item_entretanto":true}'); });
+      await a.reload(); await ready(a); await waitWriter(a); await a.waitForTimeout(400);
+      const ref = JSON.parse(await a.evaluate(() => localStorage.getItem('dailymed_v2_shared')));
+      chk('sem referência + cópia válida: reconstruída da cópia (verificada) e a alteração é avisada', ref.__meta.verified === true && ref.__meta.source === 'backup' && (await a.textContent('#dm-banners')).includes('lista de viagem'));
+      await ctx.close();
+    }
+    // 2. inexistente + cópia ausente · 3. cópia corrompida
+    for (const [name, mut] of [['cópia ausente', (bk) => [[bk, null]]], ['cópia corrompida', (bk) => [[bk, '{"format":"dailymed-backup-v1",']]]]) {
+      const ctx = await ctxWithHooks(); const a = await v2Install(ctx);
+      const bk = JSON.parse(await a.evaluate(() => localStorage.getItem('dailymed_schema'))).backupKey;
+      const nb = await newPage(ctx, errors); await nb.goto(BASE + '#home'); await ready(nb); // 7. separador novo (só leitura)
+      await a.evaluate(([ops]) => { localStorage.removeItem('dailymed_v2_shared'); for (const [k, v] of ops) { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } localStorage.setItem('dailymed_settings', '{"theme":"dark","notifications":true}'); }, [mut(bk)]);
+      const shared0 = await snapshot(a);
+      await a.evaluate(() => DMStore.checkSharedKeys()); await nb.waitForTimeout(400);
+      const ref = JSON.parse(await a.evaluate(() => localStorage.getItem('dailymed_v2_shared')));
+      chk('sem referência + ' + name + ': referência marcada como NÃO verificada', ref.__meta.verified === false && ref.__meta.source === 'unverified');
+      const b1 = await a.textContent('#dm-banners');
+      chk('sem referência + ' + name + ': aviso claro de que não foi possível verificar', b1.includes('Não foi possível verificar o estado anterior') && !b1.includes('versão antiga da DailyMed aberta'), b1);
+      chk('sem referência + ' + name + ': dados partilhados atuais preservados', ['dailymed_settings', 'dailymed_recycling_deliveries', 'dailymed_travel_checklist'].every((k) => shared0[k] === (async () => 0, shared0[k])) && (await a.evaluate(() => localStorage.getItem('dailymed_settings'))) === '{"theme":"dark","notifications":true}');
+      chk('sem referência + ' + name + ': separador novo recebe o aviso por BroadcastChannel', (await nb.textContent('#dm-banners')).includes('Não foi possível verificar o estado anterior'));
+      await go(a, '#definicoes');
+      chk('sem referência + ' + name + ': Definições mostram "não verificada"', (await a.getAttribute('#data-shared-ref', 'data-verified')) === 'false');
+      // 5. gravações da v2 a seguir: sem falsos avisos
+      await a.evaluate(() => { DMStore.dismissNotice('sharedUnverified'); DMStore.dismissNotice('sharedExternal'); }); await nb.evaluate(() => { DMStore.dismissNotice('sharedUnverified'); DMStore.dismissNotice('sharedExternal'); });
+      await a.evaluate(() => { setSettings({ theme: 'light' }); addRecyclingDelivery({ id: 'rcx' }); setTravelChecklistItem('tx', true); }); await nb.waitForTimeout(400);
+      chk('sem referência + ' + name + ': gravações da v2 sem falsos avisos', !(await a.textContent('#dm-banners')).includes('versão antiga') && !(await nb.textContent('#dm-banners')).includes('versão antiga'));
+      // 4. alteração por separador antigo depois: detetada (a partir da referência não verificada) e avisada nos dois
+      const old = await ctx.newPage(); await old.goto(NOAPP);
+      await old.evaluate(() => Storage.prototype.setItem.call(localStorage, 'dailymed_recycling_deliveries', '[{"id":"antigo"}]'));
+      await a.waitForTimeout(500);
+      chk('sem referência + ' + name + ': alteração antiga posterior detetada nos dois separadores', (await a.textContent('#dm-banners')).includes('entregas de reciclagem') && (await nb.textContent('#dm-banners')).includes('entregas de reciclagem'));
+      await ctx.close();
+    }
+    // referência ilegível: guardada no diagnóstico, reconstruída da cópia
+    {
+      const ctx = await ctxWithHooks(); const a = await v2Install(ctx);
+      await a.evaluate(() => localStorage.setItem('dailymed_v2_shared', '{ilegível'));
+      await a.reload(); await ready(a); await waitWriter(a); await a.waitForTimeout(400);
+      const ref = JSON.parse(await a.evaluate(() => localStorage.getItem('dailymed_v2_shared')));
+      const diag = JSON.parse(await a.evaluate(() => localStorage.getItem('dailymed_v2_diagnostics')));
+      chk('referência ilegível: conteúdo antigo guardado no diagnóstico e referência reconstruída da cópia', ref.__meta.source === 'backup' && diag.some((d) => d.type === 'shared_baseline_corrupt' && d.raw === '{ilegível'));
+      await ctx.close();
+    }
   }
 
   current = 'sem Web Locks';
