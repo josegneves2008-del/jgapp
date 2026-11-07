@@ -1035,3 +1035,174 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 /* Garante que elementos escondidos ficam escondidos mesmo sem o CDN do Tailwind (offline). */
 .hidden { display: none; }
+
+/* ===================================================================
+   Sprint 3 — painel do dia, Armário, calendário, relatório, acessibilidade
+   Tudo em CSS próprio (não depende do Tailwind do CDN).
+   =================================================================== */
+:root {
+  --primary-strong: #5f4a99;   /* lilás escuro para texto e foco: contraste ≥ 4.5:1 sobre branco */
+  --ok: #15803d; --ok-bg: #ecfdf3; --warn: #a16207; --warn-bg: #fff7dd; --danger: #b91c1c; --danger-bg: #fef2f2;
+  --muted: #6b7280; --card: #ffffff; --card-border: #e5e7eb; --chip-bg: #f5f3fa;
+  --nav-h: 80px;
+}
+.dark { --primary-strong: #c9bdf0; --card: #20202a; --card-border: #3a3a48; --chip-bg: #2a2638; --muted: #a1a1aa; --ok-bg: #0f2a1b; --warn-bg: #2b2210; --danger-bg: #2d1414; }
+
+.sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+html, body { overflow-x: hidden; }
+img, table { max-width: 100%; }
+/* a barra inferior nunca tapa o conteúdo */
+#app { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 12px); }
+:focus-visible { outline: 3px solid var(--primary-strong) !important; outline-offset: 2px; }
+[role="link"]:focus-visible, .med-card-detail:focus-visible { border-radius: 14px; }
+#bottom-nav .nav-link[aria-current="page"] { color: var(--primary-strong) !important; }
+.back-btn { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.btn-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 6px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+
+/* ---------- painel do dia ---------- */
+.day-panel { background: var(--card); border: 1px solid var(--card-border); border-radius: 22px; padding: 16px; box-shadow: var(--shadow-card); }
+.day-panel__date { margin: 0 0 4px; font-size: .9rem; font-weight: 700; color: var(--primary-strong); letter-spacing: .02em; }
+.day-panel .next-step-text { color: var(--on-surface); }
+.progress-bar--split { display: flex; height: 10px; background: var(--chip-bg); }
+.progress-bar--split span { border-radius: 0; }
+.progress-bar--split .progress-bar__taken { background: var(--ok); }
+.progress-bar--split .progress-bar__not { background: #9ca3af; }
+.day-chips { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.day-chip { background: var(--chip-bg); border-radius: 12px; padding: 8px 4px; text-align: center; min-width: 0; }
+.day-chip__n { display: block; font-size: 1.15rem; font-weight: 800; line-height: 1.1; }
+.day-chip__l { display: block; font-size: .68rem; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
+.day-chip--taken .day-chip__n { color: var(--ok); }
+.day-chip--due .day-chip__n { color: var(--warn); }
+.next-dose { display: flex; gap: 12px; align-items: center; margin-top: 12px; padding: 12px; border-radius: 16px; background: var(--primary-container); color: var(--on-surface); text-decoration: none; }
+.next-dose .material-icons { color: var(--primary-strong); font-size: 28px; }
+.next-dose__label { margin: 0; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; color: var(--primary-strong); }
+.next-dose__text { margin: 2px 0 0; font-size: 1rem; }
+.next-dose__sub { margin: 0; font-size: .8rem; color: var(--muted); }
+.next-dose--none { display: block; font-size: .9rem; color: var(--muted); background: var(--chip-bg); }
+.home-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.home-action { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--card-border); background: var(--card); color: var(--on-surface); font-weight: 600; font-size: .9rem; text-decoration: none; }
+.home-action .material-icons { color: var(--primary-strong); }
+.home-action:hover { border-color: var(--primary); }
+
+/* ---------- Armário ---------- */
+.med-card-list { display: grid; gap: 10px; }
+.med-card { background: var(--card); border: 1px solid var(--card-border); border-radius: 18px; box-shadow: var(--shadow-card-flat); overflow: hidden; }
+.med-card--inactive { opacity: .78; }
+.med-card__main { display: flex; gap: 12px; align-items: center; padding: 12px; cursor: pointer; }
+.med-card__thumb { width: 56px; height: 56px; flex: none; border-radius: 14px; object-fit: cover; background: var(--chip-bg); }
+.med-card__thumb--empty { display: inline-flex; align-items: center; justify-content: center; color: var(--primary-strong); }
+.med-card__body { flex: 1; min-width: 0; }
+.med-card__name { margin: 0; font-weight: 800; font-size: 1rem; overflow-wrap: anywhere; }
+.med-card__dose { font-weight: 600; color: var(--muted); }
+.med-card__meta { margin: 2px 0 0; font-size: .82rem; color: var(--muted); display: flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.med-card__meta .material-icons { font-size: 16px; }
+.med-card__stock--low, .med-card__stock--review { color: var(--danger); font-weight: 700; }
+.med-card__stock--ok { color: var(--ok); }
+.med-card__badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.med-card__chev { color: var(--muted); }
+.med-card__actions { display: flex; gap: 4px; border-top: 1px solid var(--card-border); padding: 0 8px; }
+.fab-add { position: fixed; right: 16px; bottom: calc(var(--nav-h) + 16px); width: 56px; height: 56px; border-radius: 999px; background: var(--primary-strong); color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-soft); border: 0; z-index: 40; }
+.med-quick-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 8px; }
+.med-quick { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; border-radius: 14px; background: var(--chip-bg); color: var(--primary-strong); font-weight: 700; font-size: .8rem; text-decoration: none; }
+.med-times { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+
+/* ---------- calendário ---------- */
+.cal-head { display: flex; align-items: center; justify-content: space-between; }
+.cal-title { margin: 0; font-size: 1.1rem; font-weight: 800; }
+.cal-nav { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--chip-bg); color: var(--primary-strong); }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: .75rem; color: var(--muted); margin: 0; }
+.cal-legend > span { display: inline-flex; align-items: center; gap: 4px; }
+.cal-grid { width: 100%; border-collapse: separate; border-spacing: 3px; table-layout: fixed; }
+.cal-grid th { font-size: .7rem; font-weight: 700; color: var(--muted); padding: 2px 0; }
+.cal-cell { padding: 0; }
+.cal-day { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px; min-height: 46px; padding: 5px 0; border-radius: 10px; color: var(--on-surface); text-decoration: none; background: var(--card); border: 1px solid var(--card-border); }
+.cal-cell--out .cal-day { opacity: .45; }
+.cal-cell--today .cal-day { border-color: var(--primary-strong); }
+.cal-cell--sel .cal-day { background: var(--primary-strong); color: #fff; border-color: var(--primary-strong); }
+.cal-day__n { font-size: .85rem; font-weight: 700; line-height: 1; }
+.cal-day__marks { display: flex; gap: 2px; flex-wrap: wrap; justify-content: center; }
+.cal-dot { display: inline-block; width: 7px; height: 7px; border-radius: 999px; }
+.cal-dot--taken { background: var(--ok); }
+.cal-dot--not { background: #9ca3af; box-shadow: inset 0 0 0 1.5px #4b5563; }
+.cal-dot--legacy { background: transparent; box-shadow: inset 0 0 0 1.5px var(--primary-strong); }
+.cal-dot--pending { background: #f59e0b; }
+.cal-cell--sel .cal-dot--legacy { box-shadow: inset 0 0 0 1.5px #fff; }
+.cal-day-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cal-rec { display: flex; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--chip-bg); border-left: 4px solid #9ca3af; }
+.cal-rec--taken { border-left-color: var(--ok); }
+.cal-rec--legacy_unverified { border-left-color: var(--primary-strong); }
+.cal-rec--pending { border-left-color: #f59e0b; }
+.cal-rec__time { font-weight: 800; min-width: 44px; }
+.cal-rec__status { font-size: .8rem; color: var(--muted); }
+
+/* ---------- relatório ---------- */
+.report { background: #fff; color: #111827; border: 1px solid #e5e7eb; border-radius: 18px; padding: 18px; }
+.report-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; border-bottom: 2px solid #5f4a99; padding-bottom: 10px; }
+.report-brand { margin: 0; font-size: .75rem; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; color: #5f4a99; }
+.report-title { margin: 0; font-size: 1.35rem; font-weight: 800; }
+.report-meta { margin: 0; font-size: .78rem; color: #4b5563; text-align: right; }
+.report-disclaimer { margin: 12px 0; padding: 10px 12px; border-radius: 10px; background: #fff7dd; border: 1px solid #fcd34d; color: #713f12; font-size: .85rem; }
+.report-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.report-table th, .report-table td { text-align: left; vertical-align: top; padding: 8px 6px; border-bottom: 1px solid #e5e7eb; }
+.report-table thead th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #4b5563; border-bottom: 1px solid #9ca3af; }
+.report-name { display: block; font-weight: 800; }
+.report-dose, .report-sub, .report-notes { display: block; font-weight: 400; color: #4b5563; font-size: .8rem; }
+.report-notes { margin-top: 4px; font-style: italic; }
+.report-row--inactive { color: #6b7280; }
+.report-na { color: #9ca3af; }
+.report-foot { margin-top: 10px; font-size: .72rem; color: #6b7280; }
+/* ecrãs estreitos: cada medicamento em bloco (sem scroll horizontal) */
+@media (max-width: 560px) {
+  .report-table thead { display: none; }
+  .report-table, .report-table tbody, .report-table tr, .report-table th, .report-table td { display: block; width: 100%; }
+  .report-table tr { border: 1px solid #e5e7eb; border-radius: 12px; padding: 6px 10px; margin-bottom: 8px; }
+  .report-table th, .report-table td { border: 0; padding: 4px 0; }
+  .report-table td::before { content: attr(data-label) ": "; font-weight: 700; color: #374151; }
+}
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff !important; color: #000 !important; padding: 0 !important; }
+  #app { max-width: none !important; padding: 0 !important; }
+  #bottom-nav, .subpage-header, .subpage-title-wrap, #dm-banners, .no-print, .fab-add, #fab-root, .toast-reminder, header:not(.report-head), .modal-overlay { display: none !important; }
+  .report { font-size: 10pt; }
+  .report-table { font-size: 9.5pt; table-layout: auto; }
+  .report-table thead th { white-space: nowrap; }
+  .report-table td[data-label="Estado"], .report-table td[data-label="Validade"], .report-table td[data-label="Horários"] { white-space: nowrap; }
+  .report-table tbody th, .report-table td[data-label^="Posologia"] { overflow-wrap: break-word; }
+  html, body, #app, .min-h-screen, main { min-height: 0 !important; height: auto !important; }
+  .app-main { padding: 0 !important; }
+  .report { border: 0; border-radius: 0; padding: 0; }
+  .report-table thead { display: table-header-group !important; }
+  .report-table, .report-table tbody { display: table !important; width: 100%; }
+  .report-table tbody { display: table-row-group !important; }
+  .report-table tr { display: table-row !important; border: 0; break-inside: avoid; }
+  .report-table th, .report-table td { display: table-cell !important; border-bottom: 1px solid #ccc !important; }
+  .report-table td::before { content: none !important; }
+}
+
+/* ---------- tema escuro dos componentes novos ---------- */
+.dark .med-card, .dark .day-panel, .dark .home-action, .dark .cal-day { background: var(--card); border-color: var(--card-border); }
+.dark .header-action { background: #2a2a35; color: #d1d5db; border-color: #3a3a48; }
+/* tema escuro: contraste das linhas de toma (texto estava escuro sobre fundo escuro) e alertas */
+html:has(body.dark) { background: #1a1a1a; }
+.dark .slot-row { color: #f3f4f6; }
+.dark .slot-time, .dark .slot-name { color: #f9fafb; }
+.dark .slot-sub, .dark .slot-status, .dark .slot-note { color: #d1d5db; }
+.dark .slot-row--ok { background: #0f2a1b; border-color: #166534; }
+.dark .slot-row--amber { background: #2b2210; border-color: #a16207; }
+.dark .summary-card--danger { background: #3b1d22; border-color: #9f1239; color: #fecdd3; }
+.dark .summary-card--warning { background: #2b2210; border-color: #a16207; color: #fde68a; }
+.dark .summary-card .summary-title, .dark .summary-card .summary-value { color: inherit; }
+.dark .summary-card .summary-sub { color: #d1d5db; }
+.dark .med-card__name, .dark .cal-title, .dark .day-chip__n { color: #f9fafb; }
+.dark .next-dose { color: #f3f4f6; }
+.dark .slot-reason { background: #2a2a35; color: #f3f4f6; border-color: #4b5563; }
+body.dark, body.dark.bg-white { background: var(--background) !important; color: var(--on-surface); }
+.dark .slot-btn { background: #2a2a35; color: #f3f4f6; border-color: #4b5563; }
+.dark .slot-btn--primary { background: #16a34a; color: #fff; border-color: #16a34a; }
+.dark .slot-btn--ghost { background: transparent; color: #e5e7eb; }
+/* barra inferior: layout essencial em CSS próprio (funciona mesmo que o Tailwind do CDN não carregue, p. ex. sem rede) */
+#bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; max-width: 32rem; margin: 0 auto; display: flex; justify-content: space-around; align-items: center; padding: 8px 0 calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--surface, #fff); border-top: 1px solid var(--card-border); z-index: 50; }
+#bottom-nav .nav-link { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; text-decoration: none; }
+.dark #bottom-nav { background: #1f1f27; }

@@ -161,31 +161,161 @@ var V2UI = (function () {
 
   function todaySlots() { var s = st(); return s ? DailyMedV2.slotsForDay(s, today(), Date.now()) : []; }
 
+  var WEEKDAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+  function longDate(dateStr) {
+    var p = dateStr.split('-').map(Number);
+    var t = new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' });
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  function minutesUntil(ms) { var m = Math.round((ms - Date.now()) / 60000); return m < 60 ? 'daqui a ' + m + ' min' : 'daqui a ' + Math.floor(m / 60) + ' h ' + (m % 60 ? (m % 60) + ' min' : ''); }
+
   function viewHomeV2() {
     var s = st();
     var slots = todaySlots();
-    var taken = slots.filter(function (x) { return x.status === 'taken'; }).length;
+    var c = DMInsights.daySummary(slots);
     var meds = getMedications();
+    var lowOnly = meds.filter(function (m) { return DailyMedV2.isLowStock(s, m.id) && !DailyMedV2.openIssues(s, m.id).length; }).length;
+    var review = meds.filter(function (m) { return DailyMedV2.openIssues(s, m.id).length > 0; }).length;
     var low = meds.filter(function (m) { return DailyMedV2.isLowStock(s, m.id) || DailyMedV2.openIssues(s, m.id).length; }).length;
     var expiring = meds.filter(function (m) { return getValidityStatus(m.expiryDate).type === 'soon'; }).length;
-    var list = slots.length ? '<ul class="slot-list" id="slots-today">' + slots.map(slotRow).join('') + '</ul>'
-      : '<div class="empty-state"><p>Não há tomas previstas para hoje.</p><a href="#lembretes-novo" class="inline-flex mt-3 px-4 py-2 btn-primary">Criar lembrete</a></div>';
+    var activeRems = s.reminders.filter(function (r) { return r.isActive; }).length;
+    var next = DMInsights.nextDose(slots, Date.now());
+    var pct = function (n) { return c.total ? Math.round(1000 * n / c.total) / 10 : 0; };
+
+    var empty;
+    if (!meds.length) empty = '<div class="empty-state" id="home-empty" data-empty="no-meds"><div class="empty-icon"><span class="material-icons">medication</span></div><p>Ainda não tens medicamentos.</p><p class="text-sm">Adiciona o primeiro e depois cria um lembrete com os horários.</p><a href="#medicacao-adicionar" class="inline-flex mt-3 px-4 py-2 btn-primary">Adicionar medicamento</a></div>';
+    else if (!activeRems) empty = '<div class="empty-state" id="home-empty" data-empty="no-reminders"><div class="empty-icon"><span class="material-icons">notifications_none</span></div><p>Ainda não há lembretes ativos.</p><p class="text-sm">Cria um lembrete para veres aqui as tomas de cada dia.</p><a href="#lembretes-novo" class="inline-flex mt-3 px-4 py-2 btn-primary">Criar lembrete</a></div>';
+    else empty = '<div class="empty-state" id="home-empty" data-empty="no-slots"><p>Não há tomas previstas para hoje.</p><a href="#calendario" class="inline-flex mt-3 px-4 py-2 btn-outline">Ver calendário</a></div>';
+    var list = slots.length ? '<ul class="slot-list" id="slots-today">' + slots.map(slotRow).join('') + '</ul>' : empty;
+
+    var chips = [
+      ['taken', 'Tomadas', c.taken], ['not_taken', 'Não tomadas', c.notTaken], ['due', 'Por registar', c.due],
+      ['snoozed', 'Adiadas', c.snoozed], ['upcoming', 'Previstas', c.upcoming],
+    ].map(function (x) { return '<li class="day-chip day-chip--' + x[0] + '" data-count="' + x[0] + '"><span class="day-chip__n">' + x[2] + '</span><span class="day-chip__l">' + x[1] + '</span></li>'; }).join('');
+
+    var nextHtml = next
+      ? '<a href="#lembretes" class="next-dose" id="next-dose"><span class="material-icons" aria-hidden="true">alarm</span><div><p class="next-dose__label">Próxima toma</p><p class="next-dose__text"><strong>' + esc(next.slot.time) + '</strong> · ' + esc(next.slot.medicationName) + (next.slot.dosage ? ' ' + esc(next.slot.dosage) : '') + '</p><p class="next-dose__sub">' + esc(minutesUntil(next.at)) + (next.slot.status === 'adiada' ? ' (adiada)' : '') + '</p></div></a>'
+      : (c.total ? '<p class="next-dose next-dose--none" id="next-dose">' + (c.due ? 'Há ' + c.due + (c.due === 1 ? ' toma' : ' tomas') + ' por registar.' : 'Não há mais tomas previstas para hoje.') + '</p>' : '');
+
+    var alerts = [];
+    if (lowOnly) alerts.push('<a href="#medicacao-armario?filter=baixo" class="summary-card summary-card--danger" id="alert-low"><div><p class="summary-title">Stock baixo</p><p class="summary-sub">5 tomas ou menos</p></div><div class="summary-value">' + lowOnly + '</div></a>');
+    if (review) alerts.push('<a href="#medicacao-armario?filter=baixo" class="summary-card summary-card--warning" id="alert-review"><div><p class="summary-title">Stock por confirmar</p><p class="summary-sub">Faltou stock numa toma: confirma a quantidade</p></div><div class="summary-value">' + review + '</div></a>');
+    if (expiring) alerts.push('<a href="#medicacao-armario?filter=expirando" class="summary-card summary-card--warning" id="alert-expiring"><div><p class="summary-title">Validade próxima</p><p class="summary-sub">Medicamentos a expirar</p></div><div class="summary-value">' + expiring + '</div></a>');
+
     return '<header class="relative px-4 flex items-center justify-center gap-3 bg-white">' +
       '<img src="logo.png" alt="DailyMed" class="app-logo object-contain" />' +
       '<a href="#definicoes" class="header-action" aria-label="Definições"><span class="material-icons">settings</span></a></header>' +
       '<main class="app-main space-y-5 bg-white">' +
-      '<section class="next-step-card" aria-live="polite"><p class="next-step-label">Hoje</p>' +
-      '<p class="next-step-text" id="progress-today">' + taken + ' de ' + slots.length + ' tomas registadas</p>' +
-      '<div class="progress-bar" aria-hidden="true"><span style="width:' + (slots.length ? Math.round(100 * taken / slots.length) : 0) + '%"></span></div></section>' +
-      '<section class="space-y-2"><p class="section-label">Tomas de hoje</p>' + list + '</section>' +
-      '<section class="space-y-2"><p class="section-label">Atenção</p><div class="space-y-3">' +
-      '<a href="#medicacao-armario?filter=baixo" class="summary-card summary-card--danger"><div><p class="summary-title">Stock baixo ou por confirmar</p><p class="summary-sub">Medicamentos</p></div><div class="summary-value text-red-600" id="low-stock-count">' + low + '</div></a>' +
-      '<div class="summary-card summary-card--warning"><div><p class="summary-title">Expira em breve</p><p class="summary-sub">Medicamentos</p></div><div class="summary-value text-yellow-600">' + expiring + '</div></div>' +
-      '</div></section>' +
-      '<section class="grid grid-cols-2 gap-2">' +
-      '<a href="#medicacao" class="home-shortcut home-shortcut--secondary home-shortcut--compact"><span class="material-icons text-2xl">medication</span><span>Armário</span></a>' +
-      '<a href="#medicacao-historico" class="home-shortcut home-shortcut--secondary home-shortcut--compact"><span class="material-icons text-2xl">history</span><span>Histórico</span></a>' +
-      '</section></main>';
+      '<section class="day-panel" aria-labelledby="day-date">' +
+      '<p class="day-panel__date" id="day-date">' + esc(longDate(today())) + '</p>' +
+      '<p class="next-step-text" id="progress-today">' + c.registered + ' de ' + c.total + ' tomas registadas</p>' +
+      '<div class="progress-bar progress-bar--split" role="img" aria-label="' + c.taken + ' tomadas, ' + c.notTaken + ' não tomadas, ' + (c.total - c.registered) + ' sem registo"><span class="progress-bar__taken" style="width:' + pct(c.taken) + '%"></span><span class="progress-bar__not" style="width:' + pct(c.notTaken) + '%"></span></div>' +
+      '<ul class="day-chips" aria-label="Resumo do dia">' + chips + '</ul>' +
+      (c.nonexistent ? '<p class="text-xs text-on-surface-variant" id="day-nonexistent">' + c.nonexistent + ' horário(s) não existe(m) hoje por causa da mudança de hora e não conta(m) como em falta.</p>' : '') +
+      nextHtml + '</section>' +
+      '<section class="space-y-2"><h2 class="section-label">Tomas de hoje</h2>' + list + '</section>' +
+      (alerts.length ? '<section class="space-y-2" aria-label="Atenção"><h2 class="section-label">Atenção</h2><div class="space-y-3">' + alerts.join('') + '</div></section>' : '') +
+      '<span class="sr-only" id="low-stock-count">' + low + '</span>' +
+      '<section aria-label="Atalhos"><h2 class="section-label">Atalhos</h2><div class="home-actions">' +
+      '<a href="#medicacao-adicionar" class="home-action" id="shortcut-add-med"><span class="material-icons" aria-hidden="true">add_circle</span>Adicionar medicamento</a>' +
+      '<a href="#lembretes-novo" class="home-action" id="shortcut-add-reminder"><span class="material-icons" aria-hidden="true">alarm_add</span>Criar lembrete</a>' +
+      '<a href="#calendario" class="home-action"><span class="material-icons" aria-hidden="true">calendar_month</span>Calendário</a>' +
+      '<a href="#relatorio" class="home-action"><span class="material-icons" aria-hidden="true">description</span>Relatório</a>' +
+      '</div></section></main>';
+  }
+
+  // ---------- calendário ----------
+  var MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  var REC_LABEL = { taken: 'Tomada', not_taken: 'Não tomada', legacy_unverified: 'Importada (não confirmada)' };
+  function viewCalendar(params) {
+    var s = st();
+    if (!s) return pageHeader('Calendário', '#home') + '<main class="app-main space-y-4 bg-white"><div class="empty-state"><p>O calendário usa os registos por horário da versão 2 dos dados.</p><a href="#atualizar-dados" class="inline-flex mt-3 px-4 py-2 btn-primary">Saber mais e atualizar</a></div></main>';
+    var td = today();
+    var sel = DailyMedV2.isValidDateStr(params.d) ? params.d : td;
+    var ym = /^\d{4}-\d{2}$/.test(params.m || '') ? params.m : sel.slice(0, 7);
+    var Y = +ym.slice(0, 4), M = +ym.slice(5, 7);
+    if (M < 1 || M > 12) { Y = +td.slice(0, 4); M = +td.slice(5, 7); }
+    var medId = params.med || '';
+    var byDate = DMInsights.recordsByDate(s, { medicationId: medId || null });
+    var meds = s.medications.filter(function (m) { return !m.removedAt || s.doseRecords.some(function (r) { return r.medicationId === m.id; }); });
+    var qs = function (o) { var p = { m: o.m || ym, d: o.d || sel }; if (medId) p.med = medId; return '#calendario?' + Object.keys(p).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&'); };
+    var prev = M === 1 ? (Y - 1) + '-12' : Y + '-' + (M - 1 < 10 ? '0' : '') + (M - 1);
+    var nextM = M === 12 ? (Y + 1) + '-01' : Y + '-' + (M + 1 < 10 ? '0' : '') + (M + 1);
+    var todaySlotsList = sel === td ? DailyMedV2.slotsForDay(s, td, Date.now()).filter(function (x) { return (!medId || x.medicationId === medId) && !x.record && x.status !== 'inexistente'; }) : [];
+    var weeks = DMInsights.monthGrid(Y, M);
+    var grid = '<table class="cal-grid" id="cal-grid" role="grid" aria-label="' + esc(MONTHS[M - 1] + ' ' + Y) + '"><thead><tr>' + WEEKDAYS.map(function (w) { return '<th scope="col">' + w + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      weeks.map(function (w) {
+        return '<tr>' + w.map(function (cell) {
+          var c = DMInsights.countRecords(byDate[cell.date]);
+          var pend = cell.date === td ? DailyMedV2.slotsForDay(s, td, Date.now()).filter(function (x) { return (!medId || x.medicationId === medId) && !x.record && x.status !== 'inexistente'; }).length : 0;
+          var marks = (c.taken ? '<span class="cal-dot cal-dot--taken" title="' + c.taken + ' tomada(s)"></span>' : '') + (c.notTaken ? '<span class="cal-dot cal-dot--not" title="' + c.notTaken + ' não tomada(s)"></span>' : '') +
+            (c.legacy ? '<span class="cal-dot cal-dot--legacy" title="' + c.legacy + ' importada(s)"></span>' : '') + (pend ? '<span class="cal-dot cal-dot--pending" title="' + pend + ' por registar ou prevista(s)"></span>' : '');
+          var label = cell.day + ' de ' + MONTHS[+cell.date.slice(5, 7) - 1] + ': ' + (c.total ? c.taken + ' tomada(s), ' + c.notTaken + ' não tomada(s)' + (c.legacy ? ', ' + c.legacy + ' importada(s)' : '') : 'sem registos') + (pend ? ', ' + pend + ' sem registo hoje' : '');
+          return '<td class="cal-cell' + (cell.inMonth ? '' : ' cal-cell--out') + (cell.date === sel ? ' cal-cell--sel' : '') + (cell.date === td ? ' cal-cell--today' : '') + '">' +
+            '<a href="' + qs({ d: cell.date, m: cell.date.slice(0, 7) }) + '" class="cal-day" data-date="' + cell.date + '" data-taken="' + c.taken + '" data-not="' + c.notTaken + '" data-legacy="' + c.legacy + '" data-pending="' + pend + '" aria-label="' + esc(label) + '"' + (cell.date === sel ? ' aria-current="date"' : '') + '>' +
+            '<span class="cal-day__n">' + cell.day + '</span><span class="cal-day__marks">' + marks + '</span></a></td>';
+        }).join('') + '</tr>';
+      }).join('') + '</tbody></table>';
+    var dayRecs = byDate[sel] || [];
+    var dayList = dayRecs.length ? '<ul class="cal-day-list" id="cal-day-records">' + dayRecs.map(function (r) {
+      var t = r.scheduledTime || String(r.legacyLocalDateTime || '').slice(11, 16);
+      return '<li class="cal-rec cal-rec--' + esc(r.status) + '" data-status="' + esc(r.status) + '"><span class="cal-rec__time">' + esc(t || '—') + '</span><span class="cal-rec__main"><strong>' + esc(r.medicationSnapshot.name) + '</strong> ' + esc(r.medicationSnapshot.dosage || '') +
+        '<br><span class="cal-rec__status">' + esc(REC_LABEL[r.status] || r.status) + (r.notTakenReason ? ' · ' + esc(REASONS[r.notTakenReason] || '') : '') + (r.recordedAt ? ' · registado ' + esc(fmtDateTime(r.recordedAt)) : '') + '</span></span></li>';
+    }).join('') + '</ul>' : '<p class="text-sm" id="cal-day-records" data-empty="true">Sem registos neste dia.</p>';
+    var pendHtml = todaySlotsList.length ? '<p class="section-label mt-3">Ainda sem registo hoje</p><ul class="cal-day-list" id="cal-day-pending">' + todaySlotsList.map(function (x) {
+      return '<li class="cal-rec cal-rec--pending"><span class="cal-rec__time">' + esc(x.time) + '</span><span class="cal-rec__main"><strong>' + esc(x.medicationName) + '</strong><br><span class="cal-rec__status">' + (x.status === 'por_registar' ? 'Por registar' : x.status === 'adiada' ? 'Adiada' : 'Prevista') + '</span></span></li>';
+    }).join('') + '</ul><a href="#home" class="btn-link btn-link--primary">Registar na página inicial</a>' : '';
+    var w = DMInsights.weekSummary(byDate, sel);
+    var fmt = function (d) { return +d.slice(8, 10) + '/' + +d.slice(5, 7); };
+    var week = '<section class="med-detail-card" id="cal-week"><h3 class="med-detail-title">Semana de ' + fmt(w.from) + ' a ' + fmt(w.to) + '</h3>' +
+      (w.total ? '<p class="text-sm" id="cal-week-text">' + w.total + (w.total === 1 ? ' registo' : ' registos') + ' em ' + w.daysWithRecords + (w.daysWithRecords === 1 ? ' dia' : ' dias') + ': ' + w.taken + ' tomada(s), ' + w.notTaken + ' não tomada(s)' + (w.legacy ? ', ' + w.legacy + ' importada(s)' : '') + '.</p>'
+        : '<p class="text-sm" id="cal-week-text">Sem registos nesta semana.</p>') +
+      '<p class="text-xs text-on-surface-variant">Contagem dos registos que existem. Não é uma avaliação.</p></section>';
+    var medSel = '<label for="cal-med" class="med-form-label">Medicamento</label><select id="cal-med" class="w-full px-4 py-2 rounded-xl border border-gray-200 bg-white"><option value="">Todos</option>' +
+      meds.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === medId ? ' selected' : '') + '>' + esc(m.name) + (m.removedAt ? ' (removido)' : '') + '</option>'; }).join('') + '</select>' +
+      (medId ? '<p class="text-xs text-on-surface-variant">Os registos importados da versão anterior só aparecem em "Todos".</p>' : '');
+    return pageHeader('Calendário de tomas', '#home') +
+      '<main class="app-main space-y-4 bg-white" id="calendar">' + medSel +
+      '<div class="cal-head"><a href="' + qs({ m: prev, d: prev + '-01' }) + '" class="cal-nav" id="cal-prev" aria-label="Mês anterior" data-replace="1"><span class="material-icons">chevron_left</span></a>' +
+      '<h3 class="cal-title" id="cal-title">' + esc(MONTHS[M - 1].charAt(0).toUpperCase() + MONTHS[M - 1].slice(1) + ' ' + Y) + '</h3>' +
+      '<a href="' + qs({ m: nextM, d: nextM + '-01' }) + '" class="cal-nav" id="cal-next" aria-label="Mês seguinte" data-replace="1"><span class="material-icons">chevron_right</span></a></div>' +
+      '<p class="cal-legend"><span><span class="cal-dot cal-dot--taken"></span>Tomada</span><span><span class="cal-dot cal-dot--not"></span>Não tomada</span><span><span class="cal-dot cal-dot--legacy"></span>Importada</span><span><span class="cal-dot cal-dot--pending"></span>Sem registo (hoje)</span></p>' +
+      grid +
+      '<section class="med-detail-card" aria-live="polite"><h3 class="med-detail-title" id="cal-day-title">' + esc(longDate(sel)) + '</h3>' + dayList + pendHtml + '</section>' +
+      week +
+      '<a href="#medicacao-historico' + (medId ? '?med=' + encodeURIComponent(medId) : '') + '" class="btn-outline w-full" id="cal-full-history">Ver histórico completo</a>' +
+      '</main>';
+  }
+
+  // ---------- relatório de medicação ----------
+  function viewReport() {
+    var s = isV2() ? st() : null;
+    var data = DMInsights.reportData(getMedications(), getReminders(), s, new Date());
+    var gen = new Date(data.generatedAt);
+    var genTxt = gen.toLocaleDateString('pt-PT', { day: '2-digit', month: 'long', year: 'numeric' }) + ', ' + gen.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
+    var dash = '<span class="report-na">—</span>';
+    var rows = data.rows.map(function (r) {
+      var exp = r.expiryDate ? formatDateYMD(r.expiryDate) : null;
+      return '<tr class="report-row' + (r.active ? '' : ' report-row--inactive') + '" data-med="' + esc(r.id) + '">' +
+        '<th scope="row"><span class="report-name">' + esc(r.name) + '</span>' + (r.dosage ? '<span class="report-dose">' + esc(r.dosage) + '</span>' : '') + (r.substance ? '<span class="report-sub">' + esc(r.substance) + '</span>' : '') + '</th>' +
+        '<td data-label="Posologia / instruções">' + (r.posology ? esc(r.posology) : dash) + (r.notes ? '<span class="report-notes">' + esc(cleanNotesFromLegacy(r.notes)) + '</span>' : '') + '</td>' +
+        '<td data-label="Horários">' + (r.times.length ? esc(r.times.join(' · ')) : dash) + '</td>' +
+        '<td data-label="Estado">' + (r.active ? 'Ativo' : 'Inativo') + '</td>' +
+        '<td data-label="Stock">' + (r.stock ? esc(num(r.stock.quantity) + ' ' + (r.stock.unit === 'unidades' ? 'unidades' : unitLabel(r.stock.unit, r.stock.quantity))) + (r.stock.toConfirm ? ' (por confirmar)' : '') : dash) + '</td>' +
+        '<td data-label="Validade">' + (exp ? esc(exp) : dash) + '</td></tr>';
+    }).join('');
+    return pageHeader('Relatório de Medicação', '#home') +
+      '<main class="app-main space-y-4 bg-white">' +
+      '<div class="report-toolbar no-print"><button type="button" class="btn-primary w-full" id="btn-print-report" data-action="print-report"><span class="material-icons" aria-hidden="true">print</span> Imprimir / Guardar como PDF</button>' +
+      '<p class="text-xs text-on-surface-variant">O relatório é gerado neste dispositivo. Nada é enviado para servidores.</p></div>' +
+      '<article class="report" id="report" aria-labelledby="report-title">' +
+      '<header class="report-head"><div><p class="report-brand">DailyMed</p><h1 class="report-title" id="report-title">Relatório de Medicação</h1></div>' +
+      '<p class="report-meta">Gerado em <time id="report-generated" datetime="' + esc(data.generatedAt) + '">' + esc(genTxt) + '</time><br>' + data.rows.length + ' medicamento(s), ' + data.activeCount + ' ativo(s)</p></header>' +
+      '<p class="report-disclaimer" id="report-disclaimer"><strong>Informação introduzida pelo utilizador. Deve ser confirmada com um profissional de saúde.</strong> Este documento não é uma receita, prescrição ou recomendação médica.</p>' +
+      (data.rows.length ? '<table class="report-table" id="report-table"><thead><tr><th scope="col">Medicamento</th><th scope="col">Posologia / instruções</th><th scope="col">Horários</th><th scope="col">Estado</th><th scope="col">Stock</th><th scope="col">Validade</th></tr></thead><tbody>' + rows + '</tbody></table>'
+        : '<p id="report-empty">Ainda não há medicamentos registados.</p>') +
+      '<footer class="report-foot">Posologia, horários e notas tal como foram escritos na app. "—" = sem informação.</footer>' +
+      '</article></main>';
   }
 
   function viewLembretesV2() {
@@ -430,6 +560,7 @@ var V2UI = (function () {
   function handleAction(el, ev) {
     var a = el.dataset.action;
     if (a === 'reload') { location.reload(); return; }
+    if (a === 'print-report') { window.print(); return; }
     if (a === 'handover') { DMStore.requestHandover(); showToast('A pedir ao outro separador para libertar a escrita…', 'sync'); return; }
     if (a === 'dismiss') { DMStore.dismissNotice(el.dataset.notice); refreshBanners(); return; }
     if (a === 'export') {
@@ -512,7 +643,7 @@ var V2UI = (function () {
   }
 
   return {
-    isV2: isV2, banners: banners, refreshBanners: refreshBanners, viewHomeV2: viewHomeV2, viewLembretesV2: viewLembretesV2,
+    isV2: isV2, banners: banners, refreshBanners: refreshBanners, viewHomeV2: viewHomeV2, viewCalendar: viewCalendar, viewReport: viewReport, viewLembretesV2: viewLembretesV2,
     stockSummary: stockSummary, viewStock: viewStock, viewHistoryV2: viewHistoryV2, viewMigration: viewMigration, dataSection: dataSection,
     handleAction: handleAction, handleSubmit: handleSubmit, onStoreEvent: onStoreEvent, report: report, todaySlots: todaySlots,
   };

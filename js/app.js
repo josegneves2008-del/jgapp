@@ -327,8 +327,16 @@ function getAlertState() {
   }
 }
 
+/**
+ * Gravação automática (não pedida pelo utilizador): só se este separador pode gravar; caso contrário é ignorada
+ * em silêncio (sem aviso "não pode gravar") e volta a acontecer quando o separador receber a escrita.
+ */
+function backgroundWrite(key, value) {
+  if (typeof DMStore !== 'undefined' && !DMStore.canWrite()) return false;
+  return DMStore.writeRaw(key, value);
+}
 function setAlertState(state) {
-  DMStore.writeRaw(alertsKey(), JSON.stringify(state));
+  backgroundWrite(alertsKey(), JSON.stringify(state));
 }
 
 function markAlertNotified(state, medId, type) {
@@ -350,6 +358,8 @@ function notifyUser(title, message, icon) {
 function checkMedicationAlerts() {
   var settings = getSettings();
   if (!settings.notifications) return;
+  // Só o separador que pode gravar avisa (o estado "já avisado" tem de ficar gravado; evita avisos repetidos noutros separadores).
+  if (typeof DMStore !== 'undefined' && !DMStore.canWrite()) return;
   if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
     try { Notification.requestPermission(); } catch (e) {}
   }
@@ -546,12 +556,10 @@ function startReminderSweep() {
 
 function setNavActive(section) {
   document.querySelectorAll('#bottom-nav .nav-link').forEach(function (a) {
-    a.classList.remove('text-primary');
-    a.classList.add('text-gray-500');
-    if ((a.getAttribute('data-route') || '') === section) {
-      a.classList.remove('text-gray-500');
-      a.classList.add('text-primary');
-    }
+    var on = (a.getAttribute('data-route') || '') === section;
+    a.classList.toggle('text-primary', on);
+    a.classList.toggle('text-gray-500', !on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
 }
 
@@ -560,13 +568,30 @@ function render(html, showNav) {
   const app = document.getElementById('app');
   app.innerHTML = (typeof V2UI !== 'undefined' ? V2UI.banners() : '') + html;
   const section = (currentView.split('/')[0] || currentView).split('-')[0];
-  if (showNav) setNavActive(section);
+  // Sempre: em páginas fora dos cinco separadores (calendário, relatório…) nenhum fica marcado como ativo.
+  setNavActive(showNav ? section : '');
 }
 
-function navigate(path, params) {
+function buildHash(path, params) {
   const qs = params && Object.keys(params).length ? '?' + Object.entries(params).map(function (kv) { return kv[0] + '=' + encodeURIComponent(kv[1]); }).join('&') : '';
-  window.location.hash = path + qs;
+  return '#' + path + qs;
 }
+/**
+ * navigate(path, params, { replace }) — replace: true não cria entrada no histórico (pesquisas, filtros).
+ * Ver js/nav.js para as regras do botão "Voltar".
+ */
+function navigate(path, params, opts) {
+  const h = buildHash(path, params);
+  if (opts && opts.replace && typeof DMNav !== 'undefined') { DMNav.replace(h); return; }
+  window.location.hash = h.slice(1);
+}
+/** Depois de guardar: volta à página anterior se for o destino (o formulário sai do histórico), senão substitui. */
+function navigateAfterSave(path, params) {
+  const h = buildHash(path, params);
+  if (typeof DMNav !== 'undefined') { DMNav.afterSave(h); return; }
+  window.location.hash = h.slice(1);
+}
+var restoreFocus = null; // { id, caret } — repõe o foco num campo depois de redesenhar (pesquisa do Armário)
 
 function viewHome() {
   if (V2UI.isV2()) return V2UI.viewHomeV2();
@@ -596,6 +621,7 @@ function viewHome() {
     '<div class="grid grid-cols-1 gap-2">' +
     '<a href="#medicacao" class="home-shortcut home-shortcut--secondary home-shortcut--compact"><span class="material-icons text-2xl">medication</span><span>Armário</span></a>' +
     '<a href="#reciclagem" class="home-shortcut home-shortcut--secondary home-shortcut--compact"><span class="material-icons text-2xl">recycling</span><span>Reciclar</span></a>' +
+    '<a href="#relatorio" class="home-shortcut home-shortcut--secondary home-shortcut--compact"><span class="material-icons text-2xl">description</span><span>Relatório de Medicação</span></a>' +
     '</div>' +
     '</section>' +
     '<section class="space-y-2">' +
@@ -631,11 +657,31 @@ function viewMedicacaoCategorias() {
     '<div class="space-y-2">' + list + '</div></main>';
 }
 
+/** Texto do estado do stock para cartões e ficha (v2: saldo + unidade; v1: quantidade). */
+function stockInfoFor(m, v2st) {
+  if (v2st) {
+    if (!m.stockConfigured) return { text: 'Stock não configurado', level: 'none' };
+    var cfg = v2st.stockConfig[m.id] || {};
+    var low = DailyMedV2.isLowStock(v2st, m.id), issues = DailyMedV2.openIssues(v2st, m.id).length > 0;
+    return { text: (m.quantity != null ? String(m.quantity).replace('.', ',') : '–') + ' ' + unitLabel(cfg.unit, m.quantity) + (issues ? ' · por confirmar' : ''), level: issues ? 'review' : (low ? 'low' : 'ok') };
+  }
+  var q = parseInt(m.quantity || 0, 10) || 0;
+  return { text: q + ' unidades', level: q <= 10 ? 'low' : 'ok' };
+}
+/** Unidade com plural (1 comprimido, 8 comprimidos; ml sem plural). */
+function unitLabel(unit, qty) {
+  var u = unit || '';
+  if (!u || u === 'ml' || Number(qty) === 1) return u;
+  return { 'aplicação': 'aplicações' }[u] || (u + 's');
+}
+function normText(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+
 function viewMedicacaoArmario(params) {
   const filter = params.filter || 'todos';
-  const search = (params.q || '').toLowerCase();
+  const search = normText(params.q || '').trim();
   const category = params.cat || '';
-  let list = getMedications();
+  const all = getMedications();
+  let list = all.slice();
   if (filter === 'semlembretes') {
     list = list.filter(function (m) {
       if (!m.isActive) return false;
@@ -643,79 +689,88 @@ function viewMedicacaoArmario(params) {
     });
   }
   if (category) list = list.filter(function (m) { return m.category === category; });
-  if (search) list = list.filter(function (m) { return (m.name || '').toLowerCase().includes(search) || (m.manufacturer || '').toLowerCase().includes(search); });
+  // Pesquisa por nome, substância ativa ou fabricante (sem distinguir acentos nem maiúsculas)
+  if (search) list = list.filter(function (m) { return [m.name, m.substance, m.manufacturer].some(function (f) { return normText(f).indexOf(search) !== -1; }); });
   if (filter === 'ativos') list = list.filter(function (m) { return m.isActive; });
+  if (filter === 'inativos') list = list.filter(function (m) { return !m.isActive; });
   const v2st = V2UI.isV2() ? DMStore.getV2() : null;
   const lowFn = function (m) { return v2st ? (DailyMedV2.isLowStock(v2st, m.id) || DailyMedV2.openIssues(v2st, m.id).length > 0) : (m.quantity || 0) <= 10; };
   if (filter === 'stock') list = list.filter(function (m) { return (parseInt(m.quantity || 0, 10) || 0) > 0; });
   if (filter === 'expirando') list = list.filter(function (m) { return getValidityStatus(m.expiryDate).type === 'soon'; });
   if (filter === 'expirados') list = list.filter(function (m) { return getValidityStatus(m.expiryDate).type === 'expired'; });
   if (filter === 'baixo') list = list.filter(lowFn);
+  list.sort(function (a, b) { return (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0) || String(a.name || '').localeCompare(String(b.name || ''), 'pt'); });
   const detected = detectInteractions(list);
-  const catQs = category ? '?cat=' + encodeURIComponent(category) : '';
-  const filterBase = '#medicacao-armario' + catQs;
 
   let listHtml = '';
   list.forEach(function (m) {
-    const nameEsc = escapeHtml(m.name || '');
+    const idEsc = escapeHtml(m.id);
+    const idUrl = encodeURIComponent(m.id);
+    const nameEsc = escapeHtml(m.name || 'Medicamento');
     const dosageEsc = escapeHtml(m.dosage || '');
-    const titleLine = (nameEsc + ' ' + dosageEsc).trim() || 'Medicamento';
-    const qty = m.quantity != null ? m.quantity : '-';
-    const validadeStr = formatDateYMD(m.expiryDate) || '-';
-    const cardBg = m.isActive ? 'app-card app-card--soft text-gray-800' : 'app-card text-gray-800';
-    const dotHtml = m.isActive ? '<span class="absolute top-3 right-3 w-2.5 h-2.5 rounded-full bg-primary" aria-hidden="true" title="Ativo"></span>' : '';
+    const substEsc = escapeHtml(m.substance || '');
+    const validadeStr = formatDateYMD(m.expiryDate) || 'sem data';
     const validity = getValidityStatus(m.expiryDate);
+    const stock = stockInfoFor(m, v2st);
     const isLow = lowFn(m);
-  const badges = [
-      validity.type === 'expired' ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-semibold bg-red-100 text-red-700">Expirado</span>' : '',
-      validity.type === 'soon' ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-semibold bg-yellow-100 text-yellow-700">Expira em breve</span>' : '',
-      isLow ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-semibold bg-rose-100 text-rose-700">Stock baixo</span>' : '',
-    ].filter(Boolean).join(' ');
-    listHtml += '<div class="p-4 ' + cardBg + ' relative">' +
-      dotHtml +
-      '<div class="med-card-detail cursor-pointer block focus:outline-none" data-id="' + m.id + '" role="button" tabindex="0">' +
-      '<p class="font-bold text-sm leading-tight pr-6">' + titleLine + '</p>' +
-      '<p class="text-sm text-gray-600 mt-0.5">' + dosageEsc + '</p>' +
-      '<p class="text-sm text-gray-600 mt-0.5">' + qty + ' unidades</p>' +
-      '<p class="text-sm text-gray-600 mt-0.5">Validade: ' + validadeStr + '</p>' +
-      (badges ? '<div class="mt-2 flex flex-wrap gap-1">' + badges + '</div>' : '') +
-      '</div>' +
-    '<div class="mt-2 flex gap-2"><a href="#medicacao-editar?id=' + m.id + '" class="btn-link btn-link--primary">Editar</a><button type="button" class="btn-link btn-link--danger delete-med" data-id="' + m.id + '">Remover</button></div>' +
-      '</div>';
+    const img = DailyMedImages.safeImageSrc(m.imageUri);
+    const thumb = img ? '<img src="' + escapeHtml(img) + '" alt="" class="med-card__thumb" />' : '<span class="med-card__thumb med-card__thumb--empty" aria-hidden="true"><span class="material-icons">medication</span></span>';
+    const badges = [
+      m.isActive ? '<span class="pill pill--ok">Ativo</span>' : '<span class="pill">Inativo</span>',
+      validity.type === 'expired' ? '<span class="pill pill--danger">Expirado</span>' : '',
+      validity.type === 'soon' ? '<span class="pill pill--warning">Expira em breve</span>' : '',
+      isLow ? '<span class="pill pill--danger">' + (stock.level === 'review' ? 'Stock por confirmar' : 'Stock baixo') + '</span>' : '',
+    ].filter(Boolean).join('');
+    listHtml += '<article class="med-card' + (m.isActive ? '' : ' med-card--inactive') + '" data-med-card="' + idEsc + '">' +
+      '<div class="med-card-detail med-card__main" data-id="' + idEsc + '" role="link" tabindex="0" aria-label="Abrir ' + nameEsc + '">' +
+      thumb +
+      '<div class="med-card__body"><p class="med-card__name">' + nameEsc + (dosageEsc ? ' <span class="med-card__dose">' + dosageEsc + '</span>' : '') + '</p>' +
+      (substEsc ? '<p class="med-card__meta">' + substEsc + '</p>' : '') +
+      '<p class="med-card__meta"><span class="material-icons" aria-hidden="true">event</span>Validade: ' + escapeHtml(validadeStr) + '</p>' +
+      '<p class="med-card__meta med-card__stock med-card__stock--' + stock.level + '"><span class="material-icons" aria-hidden="true">inventory_2</span>' + escapeHtml(stock.text) + '</p>' +
+      '<div class="med-card__badges">' + badges + '</div></div>' +
+      '<span class="material-icons med-card__chev" aria-hidden="true">chevron_right</span></div>' +
+      '<div class="med-card__actions"><a href="#medicacao-editar?id=' + idUrl + '" class="btn-link btn-link--primary">Editar</a>' +
+      (v2st ? '<a href="#medicacao-stock?id=' + idUrl + '" class="btn-link btn-link--primary">Stock</a>' : '') +
+      '<button type="button" class="btn-link btn-link--danger delete-med" data-id="' + idEsc + '">Remover</button></div>' +
+      '</article>';
   });
 
   const filterOptions = [
     { id: 'todos', label: 'Todos' },
-    { id: 'ativos', label: 'Medicamentos ativos' },
-    { id: 'stock', label: 'Em stock' },
-    { id: 'expirando', label: 'A expirar' },
+    { id: 'ativos', label: 'Ativos' },
+    { id: 'inativos', label: 'Inativos' },
+    { id: 'baixo', label: v2st ? 'Stock baixo ou por confirmar' : 'Stock baixo' },
+    { id: 'expirando', label: 'Validade próxima' },
     { id: 'expirados', label: 'Expirados' },
-    { id: 'baixo', label: 'Stock baixo' },
-    { id: 'semlembretes', label: 'Sem lembretes' },
+    { id: 'stock', label: 'Em stock' },
+    { id: 'semlembretes', label: 'Ativos sem lembretes' },
   ];
-  const filterSelect = '<select id="armario-filter" class="w-full px-4 py-2 rounded-xl border border-gray-200 bg-white">' +
+  const filterSelect = '<label for="armario-filter" class="med-form-label">Mostrar</label><select id="armario-filter" class="w-full px-4 py-2 rounded-xl border border-gray-200 bg-white">' +
     filterOptions.map(function (opt) {
       return '<option value="' + opt.id + '"' + (filter === opt.id ? ' selected' : '') + '>' + opt.label + '</option>';
     }).join('') +
     '</select>';
 
   let banner = '';
-  if (detected.length > 0) banner = '<a href="#medicacao-interacoes" class="block p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm"><span class="material-icons align-middle text-lg mr-1">warning</span>Atenção: ' + detected.length + ' interação(ões) detetada(s). Toca para ver.</a>';
-  const gridOrEmpty = list.length === 0
-    ? '<div class="empty-state"><div class="empty-icon"><span class="material-icons">inventory_2</span></div><p>Não existem medicamentos para mostrar.</p><a href="#medicacao-adicionar" class="inline-flex items-center justify-center mt-3 px-4 py-2 btn-primary">Adicionar medicamento</a></div>'
-    : '<div class="grid grid-cols-1 gap-3">' + listHtml + '</div><button type="button" id="btn-adicionar-medicamento-fab" class="fixed bottom-24 right-4 w-14 h-14 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-lg" aria-label="Adicionar medicamento"><span class="material-icons">add</span></button>';
+  // Só se mostram interações encontradas na lista de dados da app; não encontrar nenhuma não é garantia de segurança.
+  if (detected.length > 0) banner = '<a href="#medicacao-interacoes" class="block p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm"><span class="material-icons align-middle text-lg mr-1">warning</span>Atenção: ' + detected.length + ' interação(ões) encontrada(s) na lista da app. Toca para ver e confirma com um profissional de saúde.</a>';
+  const filtered = !!(search || category || filter !== 'todos');
+  const count = '<p class="text-sm text-on-surface-variant" id="armario-count" aria-live="polite">' + list.length + (list.length === 1 ? ' medicamento' : ' medicamentos') + (filtered ? ' (de ' + all.length + ')' : '') + '</p>';
+  const empty = all.length === 0
+    ? '<div class="empty-state" id="armario-empty" data-empty="none"><div class="empty-icon"><span class="material-icons">inventory_2</span></div><p>Ainda não tens medicamentos no armário.</p><p class="text-sm">Começa por adicionar o primeiro: nome, dosagem e validade chegam.</p><a href="#medicacao-adicionar" class="inline-flex items-center justify-center mt-3 px-4 py-2 btn-primary">Adicionar medicamento</a></div>'
+    : '<div class="empty-state" id="armario-empty" data-empty="filtered"><div class="empty-icon"><span class="material-icons">search_off</span></div><p>Nenhum medicamento corresponde à pesquisa ou ao filtro.</p><a href="#medicacao-armario' + (category ? '?cat=' + encodeURIComponent(category) : '') + '" class="inline-flex items-center justify-center mt-3 px-4 py-2 btn-outline" id="armario-clear">Limpar pesquisa e filtro</a></div>';
+  const gridOrEmpty = list.length === 0 ? empty
+    : '<div class="med-card-list">' + listHtml + '</div>'; // o botão "+" global (ações rápidas) já permite adicionar
 
   return pageHeader(category ? category : 'Armário de Medicamentos', '#medicacao') +
     '<main class="app-main space-y-4 bg-white">' +
-    '<a href="#medicacao" class="flex items-center justify-center gap-2 w-full btn-ghost font-medium"><span class="material-icons text-lg">arrow_back</span>Voltar às Categorias</a>' +
-    '<input type="search" placeholder="Pesquisar nome ou fabricante..." class="w-full px-4 py-2 rounded-xl border border-gray-200" id="armario-search" aria-describedby="armario-help" value="' + escapeHtml(params.q || '') + '" />' +
-    '<p class="text-sm text-on-surface-variant" id="armario-help">Pesquisa pelo nome ou fabricante e usa o filtro para reduzir a lista.</p>' +
-    '<h3 class="font-bold text-black">Os Meus Medicamentos</h3>' +
+    '<label for="armario-search" class="sr-only">Pesquisar medicamentos</label>' +
+    '<input type="search" placeholder="Pesquisar por nome ou substância ativa" class="w-full px-4 py-2 rounded-xl border border-gray-200" id="armario-search" aria-describedby="armario-help" value="' + escapeHtml(params.q || '') + '" />' +
+    '<p class="text-sm text-on-surface-variant" id="armario-help">Pesquisa pelo nome, substância ativa ou fabricante.</p>' +
     filterSelect +
-    '<p class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm bg-gray-100 text-gray-700"><span class="w-2 h-2 rounded-full bg-primary"></span>Medicamentos ativos</p>' +
     (category ? '<p class="text-sm text-on-surface-variant">Categoria: ' + escapeHtml(category) + '</p>' : '') +
-    banner +
-    gridOrEmpty +
+    count + banner + gridOrEmpty +
     '</main>';
 }
 
@@ -763,6 +818,19 @@ function viewMedicacaoAdicionar(params) {
     '<button type="submit" class="med-form-submit"><span class="material-icons">save</span>Guardar medicamento</button></form></main>';
 }
 
+/** Horários configurados nos lembretes ativos deste medicamento (só leitura). */
+function medScheduleSection(m) {
+  var rems = getReminders().filter(function (r) { return r.isActive && r.medicationId === m.id; });
+  var times = [];
+  rems.forEach(function (r) { (r.times && r.times.length ? r.times : (r.time ? [r.time] : [])).forEach(function (t) { if (times.indexOf(t) === -1) times.push(t); }); });
+  times.sort();
+  return '<section class="med-detail-card" id="med-schedule"><h4 class="med-detail-title">Horários</h4>' +
+    (times.length ? '<p class="med-times">' + times.map(function (t) { return '<span class="pill">' + escapeHtml(t) + '</span>'; }).join('') + '</p>' +
+      '<a href="#lembretes" class="btn-link btn-link--primary">Gerir lembretes</a>'
+      : '<p class="text-sm">Sem lembretes ativos para este medicamento.</p><a href="#lembretes-novo" class="btn-link btn-link--primary">Criar lembrete</a>') +
+    '</section>';
+}
+
 function viewMedicacaoDetalhes(params) {
   const m = getMedicationById(params.id);
   if (!m) return viewMedicacaoCategorias();
@@ -799,9 +867,16 @@ function viewMedicacaoDetalhes(params) {
     '<div class="med-hero__info">' +
     '<h3 class="med-hero__title">' + nameEsc + '</h3>' +
     '<p class="med-hero__sub">' + dosageEsc + '</p>' +
-    '<div class="med-hero__chips">' + validityBadge + stockBadge + '</div>' +
+    '<div class="med-hero__chips">' + validityBadge + stockBadge + (m.isActive ? '<span class="pill pill--ok">Ativo</span>' : '<span class="pill">Inativo</span>') + '</div>' +
     '</div>' +
     '</section>' +
+    '<nav class="med-quick-actions" aria-label="Ações do medicamento">' +
+    '<a href="#medicacao-editar?id=' + encodeURIComponent(m.id) + '" class="med-quick"><span class="material-icons" aria-hidden="true">edit</span>Editar</a>' +
+    (v2d ? '<a href="#medicacao-stock?id=' + encodeURIComponent(m.id) + '" class="med-quick"><span class="material-icons" aria-hidden="true">inventory_2</span>Stock</a>' : '') +
+    '<a href="#medicacao-historico' + (v2d ? '?med=' + encodeURIComponent(m.id) : '') + '" class="med-quick"><span class="material-icons" aria-hidden="true">history</span>Histórico</a>' +
+    (v2d ? '<a href="#calendario?med=' + encodeURIComponent(m.id) + '" class="med-quick"><span class="material-icons" aria-hidden="true">calendar_month</span>Calendário</a>' : '') +
+    '</nav>' +
+    medScheduleSection(m) +
     '<section class="med-detail-card">' +
     '<h4 class="med-detail-title">Detalhes</h4>' +
     '<dl class="med-detail-grid">' +
@@ -818,10 +893,8 @@ function viewMedicacaoDetalhes(params) {
     '</section>' +
     (v2d ? V2UI.stockSummary(m.id) : '') +
     '<section class="med-actions">' +
-    '<a href="#medicacao-editar?id=' + encodeURIComponent(m.id) + '" class="btn-primary w-full">Editar</a>' +
-    '<a href="#medicacao-folheto?id=' + m.id + '" class="btn-outline w-full">Ver a minha ficha</a>' +
+    '<a href="#medicacao-folheto?id=' + encodeURIComponent(m.id) + '" class="btn-outline w-full">Ver a minha ficha</a>' +
     '<a href="#medicacao-interacoes" class="btn-ghost w-full">Ver interações</a>' +
-    '<a href="#medicacao-historico' + (v2d ? '?med=' + encodeURIComponent(m.id) : '') + '" class="btn-ghost w-full">Ver histórico</a>' +
     '</section>' +
     '</main>';
 }
@@ -1201,7 +1274,7 @@ function getLastReadDicaId() {
 }
 
 function setLastReadDicaId(id) {
-  try { if (id) DMStore.writeRaw('dailymed_last_dica', id); } catch (e) {}
+  try { if (id) backgroundWrite('dailymed_last_dica', id); } catch (e) {}
 }
 
 function viewDicas() {
@@ -1272,7 +1345,11 @@ function viewDicasArtigo(params) {
 function viewDefinicoes() {
   const s = getSettings();
   return pageHeader('Definições', '#home') +
-    '<main class="app-main space-y-4 bg-white">' + V2UI.dataSection() + '<div class="flex items-center justify-between p-4 rounded-xl border border-gray-200"><span class="font-medium text-black">Notificações</span><input type="checkbox" id="setting-notifications" ' + (s.notifications ? 'checked' : '') + ' class="rounded" /></div><div class="flex items-center justify-between p-4 rounded-xl border border-gray-200"><span class="font-medium text-black">Tema</span><select id="setting-theme" class="px-3 py-2 rounded-lg border border-gray-200"><option value="light"' + (s.theme === 'light' ? ' selected' : '') + '>Claro</option><option value="dark"' + (s.theme === 'dark' ? ' selected' : '') + '>Escuro</option></select></div></main>';
+    '<main class="app-main space-y-4 bg-white">' + V2UI.dataSection() +
+    '<section class="p-4 rounded-xl border border-gray-200 space-y-2" id="tools-section"><p class="font-medium text-black">Consultar</p>' +
+    '<a href="#relatorio" class="btn-outline w-full" id="link-report">Relatório de Medicação</a>' +
+    (V2UI.isV2() ? '<a href="#calendario" class="btn-outline w-full" id="link-calendar">Calendário de tomas</a>' : '') + '</section>' +
+    '<div class="flex items-center justify-between p-4 rounded-xl border border-gray-200"><label for="setting-notifications" class="font-medium text-black">Notificações</label><input type="checkbox" id="setting-notifications" ' + (s.notifications ? 'checked' : '') + ' class="rounded" /></div><div class="flex items-center justify-between p-4 rounded-xl border border-gray-200"><label for="setting-theme" class="font-medium text-black">Tema</label><select id="setting-theme" class="px-3 py-2 rounded-lg border border-gray-200"><option value="light"' + (s.theme === 'light' ? ' selected' : '') + '>Claro</option><option value="dark"' + (s.theme === 'dark' ? ' selected' : '') + '>Escuro</option></select></div></main>';
 }
 
 const ROUTES = {
@@ -1302,6 +1379,8 @@ const ROUTES = {
   definicoes: viewDefinicoes,
   'medicacao-stock': function (params) { return V2UI.isV2() ? V2UI.viewStock(params) : viewMedicacaoDetalhes(params); },
   'atualizar-dados': function () { return V2UI.viewMigration(); },
+  calendario: function (params) { return V2UI.viewCalendar(params); },
+  relatorio: function () { return V2UI.viewReport(); },
 };
 
 function pageHeader(title, backHref) {
@@ -1330,23 +1409,12 @@ function afterRender(path, params) {
   setupFab();
   if (path === 'reciclagem-pontos') initRecyclingMap();
 
-  document.querySelectorAll('.back-btn').forEach(function (btn) {
-    btn.addEventListener('click', function (e) {
-      e.preventDefault();
-      var fallback = btn.dataset.back || '#home';
-      if (window.history && history.length > 1) {
-        history.back();
-        return;
-      }
-      if (fallback) {
-        if (fallback.charAt(0) === '#') {
-          window.location.hash = fallback;
-        } else {
-          navigate(fallback);
-        }
-      }
-    });
-  });
+  // O botão "Voltar" é tratado por um único listener delegado (ver init), sem listeners duplicados por render.
+  if (restoreFocus) {
+    var rf = document.getElementById(restoreFocus.id);
+    if (rf) { rf.focus(); try { rf.setSelectionRange(restoreFocus.caret, restoreFocus.caret); } catch (e) { /* input sem seleção */ } }
+    restoreFocus = null;
+  }
 
   var armarioSearch = document.getElementById('armario-search');
   if (armarioSearch) {
@@ -1354,7 +1422,9 @@ function afterRender(path, params) {
     var onSearchInput = debounce(function () {
       var q = armarioSearch.value.trim();
       var np = compactParams({ filter: currentParams.filter, cat: currentParams.cat, q: q });
-      navigate('medicacao-armario', np);
+      // Pesquisa não cria entradas no histórico e o campo mantém o foco depois de redesenhar.
+      restoreFocus = { id: 'armario-search', caret: armarioSearch.selectionStart || armarioSearch.value.length };
+      navigate('medicacao-armario', np, { replace: true });
     }, 250);
     armarioSearch.addEventListener('input', onSearchInput);
   }
@@ -1363,7 +1433,8 @@ function afterRender(path, params) {
     var currentParamsFilter = parseHash().params;
     armarioFilter.addEventListener('change', function () {
       var np = compactParams({ cat: currentParamsFilter.cat, filter: armarioFilter.value, q: currentParamsFilter.q });
-      navigate('medicacao-armario', np);
+      restoreFocus = { id: 'armario-filter', caret: 0 };
+      navigate('medicacao-armario', np, { replace: true });
     });
   }
 
@@ -1456,9 +1527,9 @@ function afterRender(path, params) {
     checkMedicationAlerts();
     var detected = detectInteractions();
     if (detected.length > 0) {
-      showInteractionsModal(detected, function () { navigate('medicacao-armario'); });
+      showInteractionsModal(detected, function () { navigateAfterSave('medicacao-armario'); });
     } else {
-      navigate('medicacao-armario');
+      navigateAfterSave('medicacao-armario');
     }
   }
 
@@ -1485,7 +1556,7 @@ function afterRender(path, params) {
       if (V2UI.isV2() ? !V2UI.report(resEdit, null) : !resEdit) return;
       showToast('Medicamento guardado', 'check_circle');
       checkMedicationAlerts();
-      navigate('medicacao-detalhes', { id: id });
+      navigateAfterSave('medicacao-detalhes', { id: id });
     });
   }
 
@@ -1512,7 +1583,11 @@ function afterRender(path, params) {
 
   document.querySelectorAll('.travel-check').forEach(function (cb) {
     cb.addEventListener('change', function () {
-      setTravelChecklistItem(cb.dataset.id, cb.checked);
+      if (!setTravelChecklistItem(cb.dataset.id, cb.checked)) {
+        cb.checked = !cb.checked; // não ficou gravado: o ecrã volta ao estado real
+        showToast('Não foi possível guardar (este separador está só de leitura).', 'error');
+        return;
+      }
       cb.closest('label').classList.toggle('done', cb.checked);
     });
   });
@@ -1698,7 +1773,7 @@ function afterRender(path, params) {
       if (V2UI.isV2() ? !V2UI.report(resRemNew, null) : !resRemNew) return;
       showToast('Lembrete criado', 'check_circle');
       scheduleReminderNotifications();
-      navigate('lembretes');
+      navigateAfterSave('lembretes');
     });
   }
 
@@ -1734,7 +1809,7 @@ function afterRender(path, params) {
       if (V2UI.isV2() ? !V2UI.report(resRemEdit, null) : !resRemEdit) return;
       showToast('Lembrete guardado', 'check_circle');
       scheduleReminderNotifications();
-      navigate('lembretes');
+      navigateAfterSave('lembretes');
     });
   }
 
@@ -1832,9 +1907,10 @@ function afterRender(path, params) {
       var total = boxes + blisters + bottles;
       var greenUnits = boxes * GREEN_UNITS.box + blisters * GREEN_UNITS.blister + bottles * GREEN_UNITS.bottle;
       var points = boxes * POINTS_UNIT.box + blisters * POINTS_UNIT.blister + bottles * POINTS_UNIT.bottle;
-      addRecyclingDelivery({ id: genId(), date: todayStr(), boxes: boxes, blisters: blisters, bottles: bottles, totalPackages: total, greenUnits: greenUnits, points: points, pharmacyName: fd.get('pharmacyName') || null });
+      var savedDelivery = addRecyclingDelivery({ id: genId(), date: todayStr(), boxes: boxes, blisters: blisters, bottles: bottles, totalPackages: total, greenUnits: greenUnits, points: points, pharmacyName: fd.get('pharmacyName') || null });
+      if (!savedDelivery) { showToast('Não foi possível guardar a entrega (este separador está só de leitura).', 'error'); return; }
       showToast('Entrega registada', 'check_circle');
-      navigate('reciclagem');
+      navigateAfterSave('reciclagem');
     });
   }
 
@@ -1866,7 +1942,12 @@ function afterRender(path, params) {
   var notifCheck = document.getElementById('setting-notifications');
   if (notifCheck) {
     notifCheck.addEventListener('change', function () {
-      setSettings({ notifications: notifCheck.checked });
+      if (!setSettings({ notifications: notifCheck.checked })) {
+        notifCheck.checked = !notifCheck.checked;
+        showToast('Não foi possível guardar a definição (este separador está só de leitura).', 'error');
+        return;
+      }
+      showToast(notifCheck.checked ? 'Notificações ativadas' : 'Notificações desativadas', 'check_circle');
       if (notifCheck.checked && typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission();
       scheduleReminderNotifications();
       checkDueRemindersNow();
@@ -1877,8 +1958,13 @@ function afterRender(path, params) {
   var themeSelect = document.getElementById('setting-theme');
   if (themeSelect) {
     themeSelect.addEventListener('change', function () {
-      setSettings({ theme: themeSelect.value });
+      if (!setSettings({ theme: themeSelect.value })) {
+        themeSelect.value = themeSelect.value === 'dark' ? 'light' : 'dark';
+        showToast('Não foi possível guardar a definição (este separador está só de leitura).', 'error');
+        return;
+      }
       document.getElementById('body-theme').classList.toggle('dark', themeSelect.value === 'dark');
+      showToast('Tema guardado', 'check_circle');
     });
   }
 }
@@ -2000,7 +2086,7 @@ function initRecyclingMap() {
   function setCachedCoords(address, coords) {
     try {
       var key = 'dailymed_geo_' + encodeURIComponent(address);
-      DMStore.writeRaw(key, JSON.stringify(coords));
+      backgroundWrite(key, JSON.stringify(coords));
     } catch (e) {}
   }
 
@@ -2300,7 +2386,10 @@ function maybeShowOnboarding() {
 
 function init() {
   DMStore.init();
-  DMStore.onChange(function (kind, detail) { V2UI.onStoreEvent(kind, detail); });
+  DMStore.onChange(function (kind, detail) {
+    V2UI.onStoreEvent(kind, detail);
+    if (kind === 'writer' && DMStore.canWrite()) checkMedicationAlerts(); // verificação que ficou à espera da escrita
+  });
   loadInfomed().catch(function () {});
   seedMedicationsIfEmpty();
   var meds = V2UI.isV2() ? [] : getMedications(); // em v2 não se reescrevem medicamentos no arranque
@@ -2318,6 +2407,11 @@ function init() {
   maybeShowOnboarding();
   window.addEventListener('hashchange', runRoute);
   document.body.addEventListener('click', function (e) {
+    // Calendário: escolher dia ou mês não cria entradas no histórico (como um filtro).
+    var calLink = e.target.closest('#calendar a.cal-day, #calendar a.cal-nav');
+    if (calLink) { e.preventDefault(); if (typeof DMNav !== 'undefined') DMNav.replace(calLink.getAttribute('href')); else location.hash = calLink.getAttribute('href'); return; }
+    var backBtn = e.target.closest('.back-btn');
+    if (backBtn) { e.preventDefault(); if (typeof DMNav !== 'undefined') DMNav.back(backBtn.dataset.back || '#home'); else location.hash = backBtn.dataset.back || '#home'; return; }
     var act = e.target.closest('[data-action]');
     if (act && !act.disabled) { e.preventDefault(); V2UI.handleAction(act, e); return; }
     if (e.target.closest('#btn-adicionar-medicamento') || e.target.closest('#btn-adicionar-medicamento-fab')) {
@@ -2330,7 +2424,11 @@ function init() {
     if (f && f.classList && (f.classList.contains('stock-form'))) { e.preventDefault(); V2UI.handleSubmit(f); }
   });
   document.body.addEventListener('change', function (e) {
-    if (e.target && e.target.id === 'history-filter') navigate('medicacao-historico', e.target.value ? { med: e.target.value } : {});
+    if (e.target && e.target.id === 'cal-med') {
+      var cp = parseHash().params; restoreFocus = { id: 'cal-med', caret: 0 };
+      navigate('calendario', compactParams({ m: cp.m, d: cp.d, med: e.target.value }), { replace: true });
+    }
+    if (e.target && e.target.id === 'history-filter') { restoreFocus = { id: 'history-filter', caret: 0 }; navigate('medicacao-historico', e.target.value ? { med: e.target.value } : {}, { replace: true }); }
   });
   scheduleReminderNotifications();
   startReminderSweep();
