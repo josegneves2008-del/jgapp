@@ -560,16 +560,11 @@
         var cur = localStorage.getItem(k);
         var entry = keys ? keys[k] : null;
         if (!entry) {
-          // Sem diário para esta chave (marcador de uma versão anterior da app).
+          // Sem diário para esta chave (marcador de uma versão anterior da app): não há prova SHA-256 de propriedade.
+          // Nada é apagado: dados v2 → recuperação ("damaged"); outras chaves → reposição pendente.
           if (cur === null) { report.unchanged.push(k); return; }
-          if (k === KEYS.v2) {
-            var v2 = null; try { v2 = JSON.parse(cur); } catch (e) { v2 = null; }
-            if (!keys && v2 && v2.migration && marker.migrationId && v2.migration.migrationId === marker.migrationId) {
-              testFail('recover-remove'); localStorage.removeItem(k); report.removed.push(k); return;
-            }
-            report.foreignV2 = true;
-          }
-          report.preserved.push(k); return;
+          if (k === KEYS.v2) { report.foreignV2 = true; report.preserved.push(k); return; }
+          pend(k, 'marcador sem diário (versão anterior da app): não é possível provar a origem'); return;
         }
         if (!isValidPre(entry.pre) || (entry.intent !== null && !isSha256Id(entry.intent))) {
           // Diário sem SHA-256 válido (ex.: identificador fraco): não serve de prova. Se a chave mudou, fica pendente.
