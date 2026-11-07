@@ -33,8 +33,9 @@ python -m playwright install chromium
 
 | Comando | O que corre |
 |---|---|
-| `npm test` (ou `npx vitest run`) | testes unitários (Vitest), em `Europe/Lisbon` |
-| `npm run test:browser` | testes no browser da Sprint 2 (Playwright, Chromium real, localStorage e Web Locks reais) |
+| `npm test` (ou `npx vitest run`) | testes unitários (Vitest), em `Europe/Lisbon`: regras v2, navegação, painel do dia, calendário e relatório |
+| `npm run test:browser` | testes no browser da Sprint 2 e da Sprint 3 (Playwright, Chromium real, localStorage, sessionStorage, histórico e Web Locks reais) |
+| `npm run test:browser:sprint2` / `npm run test:browser:sprint3` | só uma das suites de browser |
 | `npm run test:etapa1` | teste no browser da Etapa 1 (Python); arranca o próprio servidor local |
 | `npm run test:all` | os três, por esta ordem |
 
@@ -57,3 +58,8 @@ Para confirmar que os resultados não dependem do fuso da máquina: `TZ=America/
 ## Sem acesso à internet para o Chromium
 
 `npm run browsers` descarrega o browser do servidor do Playwright. Se já existir uma instalação dos browsers do Playwright 1.63.0 noutra pasta, indica-a com `PLAYWRIGHT_BROWSERS_PATH=<pasta>`.
+
+## Capturas de ecrã
+
+`DM_SHOTS=<pasta> npm run test:browser:sprint3` guarda capturas de ecrã e o PDF do relatório nessa pasta.
+Os testes da Sprint 3 fixam o relógio (`clock.setFixedTime`) nos cenários que dependem da hora.
