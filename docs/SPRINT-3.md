@@ -56,6 +56,14 @@ Um único listener delegado trata todos os botões `.back-btn`, por isso não h�
 8. No Armário havia dois botões "+" sobrepostos.
 9. A barra inferior dependia do Tailwind do CDN: sem rede, os botões ficavam com 20 px de altura.
 
+### Encontrados na auditoria final (corrigidos, com testes)
+
+10. "Voltar" saía da app quando o utilizador ia a outro site no mesmo separador e depois voltava a abrir a DailyMed.
+11. O calendário aberto com dados em recuperação sugeria "atualizar".
+12. A Home sem tomas no dia mostrava "0 de 0" e cinco contagens a zero.
+13. A 320 px, as etiquetas das contagens partiam palavras a meio.
+14. Faltava contraste em vários textos (medido pela regra WCAG AA de 4,5:1): no tema escuro, os cartões da ficha e do calendário (o resumo semanal ficava invisível), os rótulos, os títulos de secção e o stock nos cartões; no tema claro, as etiquetas das contagens (4,39:1).
+
 ## 4. Acessibilidade e responsividade
 
 - Contraste: `--primary-strong` (`#5f4a99`) para texto e foco, porque o lilás `#9482bd` sobre branco não tem contraste suficiente para texto pequeno.
@@ -84,3 +92,5 @@ Um único listener delegado trata todos os botões `.back-btn`, por isso não h�
 - O calendário e a Home nova usam os dados v2. Em v1 o calendário mostra uma ligação para atualizar; o relatório funciona nas duas versões.
 - Os registos importados da versão anterior não têm medicamento associado e só aparecem no calendário com o filtro "Todos".
 - O Tailwind continua a vir de um CDN, e as classes do Tailwind usadas nas vistas antigas precisam dele. As vistas novas e a barra inferior já não precisam.
+- No desktop, o botão "+" global (de antes deste sprint) fica encostado à direita da janela, fora da coluna da app. É só estético e não foi alterado.
+- O campo de pesquisa e outros campos das vistas antigas continuam com fundo claro no tema escuro.
