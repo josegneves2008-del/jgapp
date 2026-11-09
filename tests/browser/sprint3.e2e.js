@@ -171,6 +171,16 @@ async function main() {
     await q.reload(); await ready(q);
     chk('6. depois de recarregar: Voltar → página anterior real (Armário)', (await clickBack(q)) === '#medicacao-armario');
     chk('6. e de novo → categorias', (await clickBack(q)) === '#medicacao');
+    // app → outro site no mesmo separador → app outra vez (URL escrito/ligação): "Voltar" não pode ir para o outro site
+    {
+      const r = await openFresh(ctx, '#home');
+      await r.click('#bottom-nav a[data-route="medicacao"]'); await r.waitForTimeout(200);
+      await r.goto(ORIGIN + '/css/custom.css'); // "outro site" (página fora da app) no mesmo separador
+      await r.goto(BASE + '#medicacao-detalhes?id=m2'); await ready(r);
+      const h1 = await clickBack(r);
+      chk('regresso à app depois de outra página no mesmo separador: Voltar fica na app (destino data-back)', r.url().startsWith(BASE) && h1 === '#medicacao-armario', { url: r.url(), h1 });
+      await r.close();
+    }
     // eventos duplicados: muitos renders e um só "voltar" recua uma só página
     await q.click('#bottom-nav a[data-route="lembretes"]'); await q.waitForTimeout(150);
     await q.click('a[href="#lembretes-novo"]'); await q.waitForTimeout(150);
@@ -182,6 +192,48 @@ async function main() {
   // ------------------------------------------------------------------
   // Relógio fixo para os testes que dependem da hora (Europe/Lisbon, 6/11/2026)
   async function clockCtx(isoUtc, opts) { const ctx = await fresh(opts); await ctx.clock.setFixedTime(new Date(isoUtc)); return ctx; }
+
+  current = 'compatibilidade v1/v2';
+  {
+    // Cada estado é preparado com dados fictícios; depois a app é aberta DIRETAMENTE no calendário e no relatório.
+    // Em nenhum caso a app pode migrar, gravar ou apagar dados por causa destas vistas.
+    async function stateCheck(name, prepare, expectCal, expectReportRows) {
+      const ctx = await fresh(); const p = await newPage(ctx);
+      await p.goto(BASE + '#home');
+      await p.evaluate((d) => { localStorage.clear(); sessionStorage.clear(); for (const k in d) localStorage.setItem(k, d[k]); }, await prepare());
+      const before = await snapshot(p);
+      const q = await newPage(ctx); await p.close();
+      await q.goto(BASE + '#calendario'); await ready(q); await q.waitForTimeout(500);
+      const cal = (await q.locator('#cal-grid').count()) ? 'grid' : await q.getAttribute('#cal-unavailable', 'data-reason');
+      chk(name + ': calendário aberto diretamente → ' + expectCal, cal === expectCal, cal);
+      await q.goto(BASE + '#relatorio'); await ready(q); await q.waitForTimeout(300);
+      chk(name + ': relatório aberto diretamente → ' + expectReportRows + ' medicamento(s)', (await q.locator('#report-table tbody tr').count()) === expectReportRows);
+      await q.goto(BASE + '#home'); await ready(q); await q.waitForTimeout(300);
+      const after = await snapshot(q);
+      // A recuperação do Sprint 2 pode acrescentar recoveryPending ao marcador "migrating"; mais nada pode mudar.
+      const sameMarker = (x, y) => { try { const a = JSON.parse(x), b = JSON.parse(y); delete b.recoveryPending; return a.status === 'migrating' && JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; } };
+      const changed = Object.keys(Object.assign({}, before, after)).filter((k) => before[k] !== after[k] && k !== 'dailymed_v2_diagnostics' && !(k === 'dailymed_schema' && sameMarker(before[k], after[k])));
+      chk(name + ': nenhuma migração nem alteração de dados (diagnóstico à parte)', changed.length === 0, changed);
+      await ctx.close();
+      return q;
+    }
+    const v1 = v1Data();
+    // v1 / migração ainda não feita
+    await stateCheck('v1 (sem migração)', async () => v1, 'v1', 3);
+    // v2 normal
+    const ctxV2 = await fresh(); const pv = await v2Install(ctxV2); const V2SNAP = await snapshot(pv); await ctxV2.close();
+    await stateCheck('v2', async () => V2SNAP, 'grid', 3);
+    // recuperação com dados v2 legíveis (marcador desaparecido): mostra os dados, só leitura
+    await stateCheck('recuperação (v2 sem marcador)', async () => { const d = Object.assign({}, V2SNAP); delete d.dailymed_schema; return d; }, 'grid', 3);
+    // recuperação com dados v2 ilegíveis
+    await stateCheck('recuperação (v2 corrompido)', async () => Object.assign({}, V2SNAP, { dailymed_v2: V2SNAP.dailymed_v2.slice(0, 100) }), 'recovery', 3);
+    // atualização interrompida com reposição pendente (sem cópia de segurança): continua "migrating"
+    // conteúdo das imagens = exatamente o da migração (SHA-256), mas sem cópia de segurança → reposição pendente
+    const IMG = '{"img_demo":"x"}';
+    const intent = 'sha256:' + require('crypto').createHash('sha256').update(IMG, 'utf8').digest('hex');
+    await stateCheck('atualização por concluir (reposição pendente)', async () => Object.assign({}, v1, { dailymed_v2_images: IMG,
+      dailymed_schema: JSON.stringify({ status: 'migrating', migrationId: 'mig_x', backupKey: 'dailymed_backup_v1_mig_x', journal: { version: 1, keys: { dailymed_v2_images: { pre: 'sha256:' + 'a'.repeat(64), intent } } } }) }), 'recovery', 3);
+  }
 
   current = 'Home';
   {
@@ -228,6 +280,7 @@ async function main() {
     await p.goto(BASE + '#home'); await p.evaluate(() => { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('dailymed_onboarding_done', 'true'); });
     await p.reload(); await ready(p); await p.waitForFunction(() => DMStore.status().isWriter); await p.evaluate(() => DMStore.migrate()); await p.reload(); await ready(p); await p.waitForFunction(() => DMStore.status().isWriter);
     chk('sem medicamentos: estado vazio com "Adicionar medicamento"', (await p.getAttribute('#home-empty', 'data-empty')) === 'no-meds' && (await p.locator('#home-empty a[href="#medicacao-adicionar"]').count()) === 1);
+    chk('sem tomas no dia: sem "0 de 0" nem contagens a zero no painel', (await p.textContent('#progress-today')).trim() === 'Sem tomas previstas para hoje' && (await p.locator('.day-chips').count()) === 0);
     await p.evaluate(() => { DMStore.applyV2({ operationId: 'e1', type: 'medication_upsert', medication: { id: 'mx', name: 'DEMO X', isActive: true } }); runRoute(); }); await p.waitForTimeout(200);
     chk('com medicamento sem lembretes: estado vazio com "Criar lembrete"', (await p.getAttribute('#home-empty', 'data-empty')) === 'no-reminders');
     await go(p, '#medicacao-armario');
@@ -403,6 +456,36 @@ async function main() {
     }
     chk(label + ': sem scroll horizontal, conteúdo não tapado pela barra inferior, alvos de toque ≥ 44 px', bad.length === 0, bad);
     if (label === 'iPhone SE') { await go(p, '#home'); await shot(p, 'sprint3-home-iphone-se'); await go(p, '#calendario'); await shot(p, 'sprint3-calendario-iphone-se'); }
+    await ctx.close();
+  }
+  {
+    // Legibilidade medida: palavras inteiras nas etiquetas (320 px) e contraste ≥ 4,5:1 no tema escuro (WCAG AA)
+    const CONTRAST = `(() => {
+      const parse = (c) => { const m = c.match(/rgba?\\(([^)]+)\\)/); if (!m) return null; const v = m[1].split(',').map(Number); return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 }; };
+      const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+      const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c.a > 0.5) return c; } return { r: 255, g: 255, b: 255 }; };
+      return (sel) => [...document.querySelectorAll(sel)].filter((e) => e.offsetParent && e.textContent.trim()).map((e) => { const fg = parse(getComputedStyle(e).color), bg = bgOf(e); const L1 = lum(fg), L2 = lum(bg); return { sel, text: e.textContent.trim().slice(0, 30), ratio: Math.round(100 * (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05)) / 100 }; });
+    })()`;
+    const ctx = await clockCtx('2026-11-06T09:30:00Z', { viewport: { width: 320, height: 640 }, timezoneId: 'Europe/Lisbon', locale: 'pt-PT' });
+    const p = await v2Install(ctx);
+    await go(p, '#home');
+    const broken = await p.evaluate(() => [...document.querySelectorAll('.day-chip__l')].filter((e) => {
+      const cs = getComputedStyle(e); const c = document.createElement('canvas').getContext('2d'); c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+      const longest = Math.max(...e.textContent.split(/\s+/).map((w) => c.measureText(w).width));
+      return longest > e.clientWidth + 0.5; }).map((e) => e.textContent));
+    chk('320 px: etiquetas das contagens sem palavras partidas', broken.length === 0, broken);
+    const low = [];
+    for (const theme of ['claro', 'escuro']) {
+    if (theme === 'escuro') await p.evaluate(() => { setSettings({ theme: 'dark' }); document.getElementById('body-theme').classList.add('dark'); });
+    for (const [h, sels] of [['#calendario?m=2026-11&d=2026-11-05', ['label[for="cal-med"]', '#cal-day-title', '#cal-week .med-detail-title', '#cal-week-text', '.cal-rec__main strong', '.cal-rec__status', '#cal-title', '.cal-day__n']],
+      ['#medicacao-detalhes?id=m1', ['.med-detail-title', '#med-schedule p', '.med-detail-card dd, .med-detail-card p']], ['#home', ['#day-date', '#progress-today', '.day-chip__l', '.slot-name', '.section-label']],
+      ['#medicacao-armario', ['label[for="armario-filter"]', '.med-card__name', '.med-card__meta', '#armario-count']], ['#relatorio', ['.report-title', '.report-table td']]]) {
+      await go(p, h);
+      const all = await p.evaluate(([src, list]) => { const f = eval(src); return list.flatMap((s) => f(s)); }, [CONTRAST, sels]);
+      all.filter((r) => r.ratio < 4.5).forEach((r) => low.push(theme + ' ' + h + ' ' + r.sel + ' "' + r.text + '" ' + r.ratio));
+    }
+    }
+    chk('temas claro e escuro: texto com contraste ≥ 4,5:1 (calendário, ficha, Home, Armário, relatório)', low.length === 0, low.slice(0, 12));
     await ctx.close();
   }
   {
