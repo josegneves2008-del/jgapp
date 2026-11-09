@@ -142,16 +142,17 @@ var V2UI = (function () {
     var actions = '';
     if (!rec) {
       // Sprint 4: os três botões primeiro; o motivo (opcional, usado em "Não tomei") fica a seguir.
-      actions = '<button type="button" class="slot-btn slot-btn--primary" data-action="dose-taken" data-op="' + oid() + '"' + data + '>Tomei</button>' +
-        '<button type="button" class="slot-btn" data-action="dose-not-taken" data-op="' + oid() + '"' + data + '>Não tomei</button>' +
-        (slot.status !== 'inexistente' ? '<button type="button" class="slot-btn slot-btn--ghost" data-action="dose-snooze" data-op="' + oid() + '"' + data + '>Adiar 15 min</button>' : '') +
-        '<select class="slot-reason" aria-label="Motivo de não tomar (opcional)" data-reason-for="' + esc(slot.slotKey) + '"><option value="">Motivo (opcional)</option>' +
-        Object.keys(REASONS).map(function (k) { return '<option value="' + k + '">' + esc(REASONS[k]) + '</option>'; }).join('') + '</select>';
+      var ic = function (n) { return '<span class="material-icons slot-btn__icon" aria-hidden="true">' + n + '</span>'; };
+      actions = '<button type="button" class="slot-btn slot-btn--primary" data-action="dose-taken" data-op="' + oid() + '"' + data + '>' + ic('check') + 'Tomei</button>' +
+        '<button type="button" class="slot-btn" data-action="dose-not-taken" data-op="' + oid() + '"' + data + '>' + ic('close') + 'Não tomei</button>' +
+        (slot.status !== 'inexistente' ? '<button type="button" class="slot-btn slot-btn--ghost" data-action="dose-snooze" data-op="' + oid() + '"' + data + '>' + ic('snooze') + 'Adiar 15 min</button>' : '') +
+        '<label class="slot-reason-wrap"><span class="slot-reason-label">Se não tomaste, porquê? (opcional)</span><select class="slot-reason" data-reason-for="' + esc(slot.slotKey) + '"><option value="">Não indicar</option>' +
+        Object.keys(REASONS).map(function (k) { return '<option value="' + k + '">' + esc(REASONS[k]) + '</option>'; }).join('') + '</select></label>';
     } else if (rec.status === 'taken' || rec.status === 'not_taken') {
       var other = rec.status === 'taken' ? 'not_taken' : 'taken';
       var rdata = ' data-record="' + esc(rec.id) + '" data-rev="' + rec.revisions.length + '"';
-      actions = '<button type="button" class="slot-btn" data-action="dose-change" data-to="' + other + '" data-op="' + oid() + '"' + rdata + '>' + (other === 'taken' ? 'Corrigir: tomei' : 'Corrigir: não tomei') + '</button>' +
-        '<button type="button" class="slot-btn slot-btn--ghost" data-action="dose-void" data-op="' + oid() + '"' + rdata + '>Anular registo</button>';
+      actions = '<button type="button" class="slot-btn slot-btn--fix" data-action="dose-change" data-to="' + other + '" data-op="' + oid() + '"' + rdata + '><span class="material-icons slot-btn__icon" aria-hidden="true">swap_horiz</span>' + (other === 'taken' ? 'Corrigir: tomei' : 'Corrigir: não tomei') + '</button>' +
+        '<button type="button" class="slot-btn slot-btn--ghost" data-action="dose-void" data-op="' + oid() + '"' + rdata + '><span class="material-icons slot-btn__icon" aria-hidden="true">undo</span>Anular registo</button>';
     }
     return '<li class="slot-row slot-row--' + info.cls + '" data-slot-row="' + esc(slot.slotKey) + '" data-status="' + slot.status + '">' +
       '<div class="slot-time">' + esc(slot.time) + '</div>' +
@@ -388,25 +389,81 @@ var V2UI = (function () {
       '</article></main>';
   }
 
+  /** Estado de um lembrete para mostrar (não altera nada): desativado, agendado, terminado ou ativo. */
+  function reminderState(r, day) {
+    if (!r.isActive) return { key: 'off', label: 'Desativado', badge: '' };
+    if (r.startDate && r.startDate > day) return { key: 'scheduled', label: 'Agendado', badge: 'ds-badge--brand' };
+    if (r.endDate && r.endDate < day) return { key: 'ended', label: 'Terminado', badge: '' };
+    return { key: 'on', label: 'Ativo', badge: 'ds-badge--ok' };
+  }
+  function reminderPeriod(r, day) {
+    var st0 = reminderState(r, day);
+    if (st0.key === 'scheduled') return 'Começa a ' + fmtDayPt(r.startDate) + (r.endDate ? ' e termina a ' + fmtDayPt(r.endDate) : '');
+    if (st0.key === 'ended') return 'Terminou a ' + fmtDayPt(r.endDate);
+    if (r.endDate) return 'Todos os dias até ' + fmtDayPt(r.endDate);
+    return 'Todos os dias' + (r.startDate ? ', desde ' + fmtDayPt(r.startDate) : '') + ' · sem data de fim';
+  }
+  function sortedTimes(r) { return (r.times || []).slice().sort(); }
+
+  function reminderCard(s, r, slots, day, flashId) {
+    var med = DailyMedV2.findMed(s, r.medicationId);
+    var name = med ? med.name : 'Medicamento';
+    var view = med ? getMedicationById(med.id) : null; // mesma origem da fotografia que o Armário usa
+    var img = view ? DailyMedImages.safeImageSrc(view.imageUri) : null;
+    var thumb = img ? '<img src="' + esc(img) + '" alt="" class="ds-rem__thumb" />' : '<span class="ds-rem__thumb ds-rem__thumb--empty" aria-hidden="true"><span class="material-icons">medication</span></span>';
+    var state = reminderState(r, day);
+    var mySlots = r.isActive ? slots.filter(function (x) { return x.reminderId === r.id; }) : [];
+    var times = sortedTimes(r);
+    return '<article class="ds-rem ds-rem--' + state.key + (flashId === r.id ? ' is-confirmed' : '') + '" data-reminder-card="' + esc(r.id) + '" aria-labelledby="rem-name-' + esc(r.id) + '">' +
+      '<div class="ds-rem__head">' + thumb +
+      '<div class="ds-rem__title"><h3 class="ds-rem__name" id="rem-name-' + esc(r.id) + '">' + esc(name) + '</h3>' + (med && med.dosage ? '<p class="ds-rem__dose">' + esc(med.dosage) + '</p>' : '') + '</div>' +
+      '<span class="ds-badge ' + state.badge + ' ds-rem__state">' + state.label + '</span></div>' +
+      '<div class="ds-rem__when"><p class="ds-rem__label">' + (times.length === 1 ? 'Horário' : 'Horários') + '</p><ul class="ds-rem__times">' + times.map(function (t) { return '<li class="ds-time">' + esc(t) + '</li>'; }).join('') + '</ul>' +
+      '<p class="ds-rem__period"><span class="material-icons" aria-hidden="true">event</span>' + esc(reminderPeriod(r, day)) + '</p></div>' +
+      (r.isActive ? (mySlots.length
+        ? '<div class="ds-rem__today"><p class="ds-rem__label">Tomas de hoje</p><ul class="slot-list ds-slots ds-slots--compact">' + mySlots.map(slotRow).join('') + '</ul></div>'
+        : '<p class="ds-rem__none">Sem tomas previstas para hoje.</p>') : '') +
+      (flashId === r.id ? '<p class="ds-message ds-message--ok ds-rem__saved" role="status"><span class="material-icons" aria-hidden="true">check_circle</span>Lembrete guardado.</p>' : '') +
+      '<div class="ds-rem__actions">' +
+      '<a href="#lembretes-editar?id=' + encodeURIComponent(r.id) + '" class="ds-rem__act" aria-label="Editar lembrete de ' + esc(name) + '"><span class="material-icons" aria-hidden="true">edit</span>Editar</a>' +
+      (r.isActive
+        ? '<button type="button" class="ds-rem__act ds-rem__act--quiet deactivate-reminder-btn" data-id="' + esc(r.id) + '" aria-label="Desativar lembrete de ' + esc(name) + '"><span class="material-icons" aria-hidden="true">notifications_off</span>Desativar</button>'
+        : '<button type="button" class="ds-rem__act reactivate-reminder-btn" data-id="' + esc(r.id) + '" aria-label="Reativar lembrete de ' + esc(name) + '"><span class="material-icons" aria-hidden="true">notifications_active</span>Reativar</button>') +
+      '</div></article>';
+  }
+
   function viewLembretesV2() {
     var s = st();
+    var day = today();
     var slots = todaySlots();
-    var rems = s.reminders.filter(function (r) { return r.isActive; });
-    var html = rems.map(function (r) {
-      var med = DailyMedV2.findMed(s, r.medicationId);
-      var mySlots = slots.filter(function (x) { return x.reminderId === r.id; });
-      return '<li class="p-4 app-card card-round"><div class="flex justify-between items-start gap-3"><div>' +
-        '<p class="font-medium">' + esc(med ? med.name : 'Medicamento') + '</p><p class="text-sm text-on-surface-variant">' + esc(med ? med.dosage : '') + '</p>' +
-        '<p class="text-xs text-on-surface-variant mt-1">Horários: ' + esc((r.times || []).join(' · ')) + '</p></div>' +
-        '<div class="flex gap-2"><a href="#lembretes-editar?id=' + encodeURIComponent(r.id) + '" class="btn-link btn-link--primary">Editar</a>' +
-        '<button type="button" class="btn-link btn-link--danger deactivate-reminder-btn" data-id="' + esc(r.id) + '">Desativar</button></div></div>' +
-        (mySlots.length ? '<ul class="slot-list mt-3">' + mySlots.map(slotRow).join('') + '</ul>' : '<p class="text-xs mt-2 text-on-surface-variant">Sem tomas previstas para hoje.</p>') +
-        '</li>';
-    }).join('');
-    if (!rems.length) html = '<div class="empty-state"><p>Ainda não tens lembretes. Cria o primeiro para começares.</p><a href="#lembretes-novo" class="inline-flex mt-3 px-4 py-2 btn-primary">Criar lembrete</a></div>';
-    else html = '<ul class="space-y-3">' + html + '</ul>';
-    return pageHeader('Lembretes', null) +
-      '<main class="app-main space-y-4 bg-white"><a href="#lembretes-novo" class="flex items-center gap-3 w-full py-3 px-4 rounded-xl btn-primary font-medium"><span class="material-icons">add_circle_outline</span><span>Adicionar lembrete</span></a>' + html + '</main>';
+    var flashId = typeof takeUiFlash === 'function' ? takeUiFlash('reminder') : null;
+    var byTime = function (a, b) { var ta = sortedTimes(a)[0] || '99', tb = sortedTimes(b)[0] || '99'; return ta < tb ? -1 : ta > tb ? 1 : 0; };
+    var active = s.reminders.filter(function (r) { return r.isActive; }).sort(byTime);
+    var inactive = s.reminders.filter(function (r) { return !r.isActive; }).sort(byTime);
+    var hasMeds = getMedications().some(function (m) { return m.isActive; });
+    var body;
+    if (!active.length) {
+      body = '<div class="ds-empty" id="reminders-empty"><div class="ds-empty__art"><span class="material-icons" aria-hidden="true">notifications_none</span></div>' +
+        '<p class="ds-empty__title">' + (inactive.length ? 'Não há lembretes ativos.' : 'Ainda não tens lembretes.') + '</p>' +
+        '<p class="ds-empty__text">Um lembrete guarda as horas a que tomas um medicamento. Depois, as tomas de cada dia aparecem na Home para as registares.</p>' +
+        (hasMeds ? '<a href="#lembretes-novo" class="ds-btn ds-btn--primary">Criar lembrete</a>' : '<a href="#medicacao-adicionar" class="ds-btn ds-btn--primary">Adicionar medicamento primeiro</a>') + '</div>';
+    } else {
+      body = '<section class="ds-section" aria-labelledby="h-rem-active"><div class="ds-section__head"><h2 class="ds-h2" id="h-rem-active">Ativos</h2><span class="ds-section__meta">Por hora da primeira toma</span></div>' +
+        '<div class="ds-rems" id="reminders-active">' + active.map(function (r) { return reminderCard(s, r, slots, day, flashId); }).join('') + '</div></section>';
+    }
+    if (inactive.length) {
+      body += '<details class="ds-disclosure" id="reminders-inactive"' + (flashId && inactive.some(function (r) { return r.id === flashId; }) ? ' open' : '') + '><summary><span>Desativados (' + inactive.length + ')</span><span class="material-icons" aria-hidden="true">expand_more</span></summary>' +
+        '<p class="ds-help">Não geram tomas nem avisos. Podes reativá-los quando quiseres; os registos antigos ficam guardados.</p>' +
+        '<div class="ds-rems">' + inactive.map(function (r) { return reminderCard(s, r, slots, day, flashId); }).join('') + '</div></details>';
+    }
+    var count = active.length + (active.length === 1 ? ' lembrete ativo' : ' lembretes ativos') + (inactive.length ? ' · ' + inactive.length + (inactive.length === 1 ? ' desativado' : ' desativados') : '');
+    return '<div class="ds-page ds-lembretes">' +
+      '<header class="ds-topbar"><img src="logo.png" alt="DailyMed" class="ds-topbar__logo" />' +
+      '<a href="#definicoes" class="ds-iconbtn" aria-label="Definições"><span class="material-icons" aria-hidden="true">settings</span></a></header>' +
+      '<main class="ds-main">' +
+      '<div class="ds-pagehead"><h1 class="ds-greeting">Lembretes</h1><p class="ds-subtitle" id="reminders-count">' + count + '</p></div>' +
+      (active.length ? '<a href="#lembretes-novo" class="ds-btn ds-btn--primary ds-btn--block" id="reminders-new"><span class="material-icons" aria-hidden="true">add</span>Criar lembrete</a>' : '') +
+      body + '</main></div>';
   }
 
   // ---------- stock ----------
@@ -641,6 +698,8 @@ var V2UI = (function () {
     if (a === 'migrate') { runMigrationFromUi(); return; }
     if (a === 'repair') { runRepairFromUi(el.dataset.repair); return; }
     if (!isV2()) return;
+    var rowEl = el.closest('[data-slot-row]');
+    var slotKey = rowEl ? rowEl.dataset.slotRow : null;
     el.disabled = true;
     var res;
     if (a === 'dose-taken') {
@@ -672,6 +731,21 @@ var V2UI = (function () {
     } else { el.disabled = false; return; }
     checkMedicationAlerts();
     runRoute();
+    if (a.indexOf('dose-') === 0) confirmSlot(slotKey, res);
+  }
+
+  /**
+   * Depois de registar, corrigir, adiar ou anular: destaca o cartão da toma por instantes e põe o foco
+   * no primeiro botão dele (quem usa teclado ou leitor de ecrã não perde o sítio). Não muda dados.
+   */
+  function confirmSlot(key, res) {
+    if (!key || !res || !(res === true || res.status === 'applied')) return;
+    var row = document.querySelector('[data-slot-row="' + CSS.escape(key) + '"]');
+    if (!row) return;
+    row.classList.add('is-confirmed');
+    var btn = row.querySelector('.slot-actions button');
+    if (btn) btn.focus({ preventScroll: true });
+    setTimeout(function () { row.classList.remove('is-confirmed'); }, 2400);
   }
 
   function handleSubmit(form) {

@@ -120,3 +120,56 @@ Cobrem:
 2. Nome das ações sempre visível; no telemóvel os cartões passam a horizontais, numa coluna.
 3. Marcador neutro quando não há fotografia (substitui os monogramas coloridos). O bloco vermelho das capturas anteriores era a imagem de teste de 1 píxel usada nos dados fictícios, não um marcador da app; as capturas novas usam uma imagem de teste neutra.
 4. Progresso: frase factual, barra com o que está previsto "para mais logo" às riscas, linha do dia cheia/tracejada com "Agora" e contagens em "Até agora" / "Mais logo".
+
+# Fase 2: Lembretes e experiência de tomas
+
+Mesmo design system (`css/design-system.css`), sem cores ou tipos novos. Não foram alterados `js/v2-core.js`, `js/v2-store.js`, o formato dos dados, as regras de stock nem os registos. Tudo usa as operações já existentes: `saveReminder` (v1 e v2), `record_dose`, `snooze`, `change_status` e `void_record`.
+
+## Página de Lembretes (v2)
+- Título grande, contagem ("2 lembretes ativos · 1 desativado") e botão "Criar lembrete".
+- Ativos ordenados pela hora da primeira toma. Cada cartão mostra:
+  - fotografia ou marcador neutro, nome e dosagem;
+  - estado escrito (Ativo, Agendado, Terminado ou Desativado);
+  - horários em pílulas e o período ("Todos os dias, desde 2 nov 2026 · sem data de fim", "Começa a…", "Terminou a…");
+  - as tomas de hoje, num nível interior;
+  - Editar e Desativar, com ícone e texto.
+- **Desativados** numa secção recolhível, com **Reativar**. Só muda `isActive` (com a mesma operação de sempre) e os registos antigos ficam guardados.
+- Estado vazio com explicação simples. Sem medicamentos, leva primeiro a "Adicionar medicamento".
+- Em v1 a página de Lembretes antiga não muda (como a Home v1).
+
+## Novo e editar lembrete (v1 e v2)
+- Quatro passos numerados: **Medicamento**, **Datas** (começa a / termina a, opcional), **Horários** (parte do dia, depois a hora; até 3) e **Confirma** (resumo que se atualiza).
+- Os medicamentos aparecem como cartões com fotografia, nome e dosagem. Com um só medicamento ativo, fica logo escolhido.
+- As horas são botões grandes (48 px), de 30 em 30 minutos dentro de cada parte do dia, como antes. Os horários escolhidos aparecem sempre numa lista com botão para tirar, e cada parte do dia mostra quantos tem.
+- As validações deixam de usar janelas do browser e passam a aparecer no topo e na secção com o problema:
+  - falta o medicamento;
+  - falta a data de início;
+  - a data de fim é antes do início (verificação nova);
+  - falta um horário;
+  - foi escolhido um 4.º horário.
+- Na edição aparecem os valores existentes, incluindo um medicamento entretanto desativado (identificado), e há o botão "Cancelar". Depois de guardar, o cartão do lembrete mostra "Lembrete guardado." e um contorno verde.
+
+## Registo de tomas (Home e Lembretes)
+- "Tomei" (sálvia, maior), "Não tomei" e "Adiar 15 min", com ícone e texto.
+- O motivo tem uma legenda visível: "Se não tomaste, porquê? (opcional)".
+- "Corrigir" e "Anular registo" (com confirmação, como antes) também com ícone e texto.
+- Depois de cada ação aparece a mensagem de sempre e o cartão da toma recebe por instantes um contorno verde. O foco passa para o primeiro botão do cartão, para quem usa teclado não perder o sítio. Sem animações (respeita "reduzir movimento").
+
+## Testes
+`tests/browser/sprint4-lembretes.e2e.js` (incluído em `npm run test:browser`) cobre:
+- criar, editar, cancelar, desativar e reativar;
+- validações e limite de 3 horários;
+- Tomei, Não tomei com motivo, Adiar, Corrigir e Anular a partir dos Lembretes;
+- persistência depois de atualizar;
+- nenhuma toma criada automaticamente e registos e stock inalterados ao editar;
+- dados v1 (página antiga e formulário novo a gravar em v1, sem migrar);
+- 320 px, iPhone SE, Pixel 7 e desktop nos dois temas (scroll, nada tapado, alvos ≥ 44 px, contraste AA);
+- foco e teclado.
+
+No teste da fase 1, `#lembretes` deixou de constar da lista "páginas ainda não redesenhadas", e a ordem esperada dos controlos da toma passou a incluir a legenda do motivo.
+
+## Limitações
+- Lembretes v1: a página antiga mantém-se até à atualização para v2 (o formulário novo já serve as duas versões).
+- O campo de data usa o seletor do sistema; o formato mostrado (dd/mm/aaaa ou mm/dd/aaaa) depende da língua do telemóvel ou do browser.
+- Um lembrete antigo sem data de início pede uma data ao guardar (antes o browser também a exigia).
+- Os lembretes não têm dias da semana; o período mostrado é sempre "todos os dias" entre as datas.

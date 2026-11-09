@@ -109,7 +109,7 @@ async function main() {
     chk('folha do design system carregada depois do custom.css', await p.evaluate(() => { const l = [...document.querySelectorAll('link[rel=stylesheet]')].map((x) => x.getAttribute('href')); const a = l.findIndex((h) => /custom\.css/.test(h)), b = l.findIndex((h) => /design-system\.css/.test(h)); return a >= 0 && b > a; }));
     chk('tokens definidos (cor da marca, raio, tipografia)', await p.evaluate(() => { const cs = getComputedStyle(document.body); return cs.getPropertyValue('--ds-brand').trim() === '#6b55a8' && cs.getPropertyValue('--ds-r-card').trim() === '20px' && /Manrope/.test(cs.getPropertyValue('--ds-font')); }));
     chk('Home v2 usa o design system (body.ds-screen)', await p.evaluate(() => document.body.classList.contains('ds-screen') && !!document.querySelector('#app .ds-page')));
-    for (const h of ['#lembretes', '#calendario', '#medicacao-historico', '#relatorio', '#definicoes', '#medicacao-detalhes?id=m1', '#medicacao']) {
+    for (const h of ['#calendario', '#medicacao-historico', '#relatorio', '#definicoes', '#medicacao-detalhes?id=m1', '#medicacao']) {
       await go(p, h);
       chk('página ainda não redesenhada mantém o aspeto anterior: ' + h, await p.evaluate(() => !document.body.classList.contains('ds-screen') && !document.querySelector('.ds-page')));
     }
@@ -156,7 +156,7 @@ async function main() {
     await p.click('[data-slot-row="r1|2026-11-06|08:00"] [data-action="dose-taken"]'); await p.waitForTimeout(300);
     chk('"Tomei" atualiza o cartão, o resumo e a linha do dia', (await p.textContent('#progress-today')).trim() === '1 de 3 tomas registadas' && await p.evaluate(() => document.querySelector('[data-line-slot="r1|2026-11-06|08:00"]').dataset.state === 'taken') && JSON.stringify(await lineStates(p)) === JSON.stringify(await slotStates(p)));
     chk('estado da toma visível em cada cartão (Tomada / Prevista)', /Tomada/.test(await p.textContent('[data-slot-row="r1|2026-11-06|08:00"] .slot-status')) && /Prevista/.test(await p.textContent('[data-slot-row="r2|2026-11-06|13:00"] .slot-status')));
-    chk('botões da toma por esta ordem: Tomei, Não tomei, Adiar, motivo', await p.evaluate(() => [...document.querySelectorAll('[data-slot-row="r2|2026-11-06|13:00"] .slot-actions > *')].map((e) => e.dataset.action || e.className).join(',') === 'dose-taken,dose-not-taken,dose-snooze,slot-reason'));
+    chk('botões da toma por esta ordem: Tomei, Não tomei, Adiar, motivo (com legenda)', await p.evaluate(() => [...document.querySelectorAll('[data-slot-row="r2|2026-11-06|13:00"] .slot-actions > *')].map((e) => e.dataset.action || e.className).join(',') === 'dose-taken,dose-not-taken,dose-snooze,slot-reason-wrap'));
     await p.click('[data-slot-row="r2|2026-11-06|13:00"] [data-action="dose-snooze"]'); await p.waitForTimeout(300);
     chk('"Adiar" mostra a toma como adiada na linha do dia e no resumo ("mais logo", não falta)', await p.evaluate(() => document.querySelector('[data-line-slot="r2|2026-11-06|13:00"]').dataset.state === 'adiada') && (await p.textContent('#day-status')).trim() === 'Nada por registar até agora. 2 tomas previstas para mais logo (1 adiada).', await p.textContent('#day-status'));
     await p.selectOption('[data-slot-row="r2|2026-11-06|13:00"] .slot-reason', 'esqueci');

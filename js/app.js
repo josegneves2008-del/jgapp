@@ -1105,77 +1105,84 @@ function viewLembretes() {
     '<main class="app-main space-y-4 bg-white"><a href="#lembretes-novo" class="flex items-center gap-3 w-full py-3 px-4 rounded-xl btn-primary font-medium"><span class="material-icons">add_circle_outline</span><span>Adicionar lembrete</span></a>' + listHtml + '</main>';
 }
 
-function viewLembretesNovo() {
-  const meds = getMedications().filter(function (m) { return m.isActive; });
-  const medButtons = meds.length === 0
-    ? '<p class="text-xs text-on-surface-variant">Não existem medicamentos ativos. Adiciona primeiro um medicamento.</p>'
-    : meds.map(function (m) {
-        return '<button type="button" class="med-option flex items-center justify-between w-full px-4 py-3 rounded-xl border border-outline bg-white text-left" data-id="' + m.id + '">' +
-          '<span class="flex flex-col"><span class="text-sm font-medium">' + escapeHtml(m.name || '') + '</span><span class="text-xs text-on-surface-variant">' + escapeHtml(m.dosage || '') + '</span></span>' +
-          '<span class="material-icons text-primary text-lg med-check opacity-0">check_circle</span>' +
-          '</button>';
-      }).join('');
-  const periodButtons = PERIODOS.map(function (p, idx) {
-    const range = (p.start || '') + '–' + (p.end || '');
-    return '<button type="button" class="period-option flex items-center justify-between w-full px-4 py-3 rounded-xl border border-outline bg-white text-left' + (idx === 0 ? ' is-active' : '') + '" data-id="' + p.id + '">' +
-      '<span class="flex items-center gap-2"><span class="material-icons text-primary text-lg">' + (p.icon || 'schedule') + '</span><span class="text-sm font-medium">' + p.label + '</span></span>' +
-      '<span class="text-xs text-on-surface-variant">' + range + '</span>' +
-      '</button>';
-  }).join('');
-  return pageHeader('Novo Lembrete', '#lembretes') +
-    '<main class="app-main bg-white"><form id="form-new-reminder" class="space-y-4">' +
-    '<div><label class="block text-sm font-medium mb-1">Medicamento ativo *</label><div id="rem-medication-list" class="space-y-2">' + medButtons + '</div><input type="hidden" name="medicationId" id="rem-medication-id" required /></div>' +
-    '<div><label class="block text-sm font-medium mb-1">Data de início *</label><input type="date" name="startDate" required value="' + todayStr() + '" class="w-full px-4 py-2 input-outline" /></div>' +
-    '<div><label class="block text-sm font-medium mb-1">Data de fim</label><input type="date" name="endDate" class="w-full px-4 py-2 input-outline" /></div>' +
-    '<div>' +
-    '<label class="block text-sm font-medium mb-1">Seleciona o período</label>' +
-    '<div id="rem-period-list" class="space-y-2">' + periodButtons + '</div>' +
-    '<div class="mt-4">' +
-    '<p class="text-sm font-medium mb-1">Seleciona até 3 horários</p>' +
-    '<div id="rem-time-grid" class="grid grid-cols-3 gap-2" aria-describedby="rem-time-help"></div>' +
-    '<p class="text-sm text-on-surface-variant mt-1" id="rem-time-help">Os horários são sugeridos de 30 em 30 minutos dentro do período escolhido.</p>' +
-    '</div>' +
-    '</div>' +
-    '<button type="submit" class="w-full py-3 btn-primary font-medium rounded-xl btn-round">Criar lembrete</button></form></main>';
+/** "2026-11-09" → "9 nov 2026" (só apresentação). */
+const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+function fmtDayPt(ymd) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || '');
+  return m ? (+m[3]) + ' ' + MESES_CURTOS[+m[2] - 1] + ' ' + m[1] : (ymd || '');
 }
+/** Mensagem de confirmação para mostrar uma vez na página seguinte (ex.: o cartão do lembrete guardado). */
+let uiFlash = null;
+function setUiFlash(kind, id) { uiFlash = { kind: kind, id: id }; }
+function takeUiFlash(kind) { if (!uiFlash || uiFlash.kind !== kind) return null; const id = uiFlash.id; uiFlash = null; return id; }
+
+/**
+ * Formulário de lembrete (novo e editar), por secções: medicamento, datas, horários e resumo.
+ * Usa as mesmas regras de antes: até 3 horários, grelha de 30 em 30 min dentro de cada período,
+ * e grava com saveReminder (v1 ou v2). Não sugere horários nem doses.
+ */
+function reminderFormView(mode, r) {
+  const isEdit = mode === 'edit';
+  const meds = getMedications().filter(function (m) { return m.isActive; });
+  if (isEdit && r.medicationId && !meds.some(function (m) { return m.id === r.medicationId; })) {
+    const cur = getMedicationById(r.medicationId);
+    if (cur) meds.unshift(Object.assign({}, cur, { _inactive: true }));
+  }
+  const medButtons = meds.length === 0
+    ? '<div class="ds-message ds-message--error" id="rem-no-meds"><span class="material-icons" aria-hidden="true">info</span><span>Ainda não há medicamentos ativos. <a href="#medicacao-adicionar" class="ds-inline-link">Adiciona primeiro um medicamento</a>.</span></div>'
+    : meds.map(function (m) {
+        const sel = isEdit && m.id === r.medicationId;
+        const img = DailyMedImages.safeImageSrc(m.imageUri);
+        const thumb = img ? '<img src="' + escapeHtml(img) + '" alt="" class="ds-opt__thumb" />' : '<span class="ds-opt__thumb ds-opt__thumb--empty" aria-hidden="true"><span class="material-icons">medication</span></span>';
+        return '<button type="button" class="med-option ds-opt' + (sel ? ' is-selected' : '') + '" aria-pressed="' + sel + '" data-id="' + escapeHtml(m.id) + '" data-name="' + escapeHtml(m.name || '') + '" data-dosage="' + escapeHtml(m.dosage || '') + '">' + thumb +
+          '<span class="ds-opt__text"><span class="ds-opt__name">' + escapeHtml(m.name || '') + '</span>' + (m.dosage ? '<span class="ds-opt__sub">' + escapeHtml(m.dosage) + '</span>' : '') +
+          (m._inactive ? '<span class="ds-opt__sub">Medicamento inativo (escolhido antes)</span>' : '') + '</span>' +
+          '<span class="ds-opt__check material-icons med-check" aria-hidden="true">check_circle</span></button>';
+      }).join('');
+  const periodButtons = PERIODOS.map(function (p) {
+    return '<button type="button" class="period-option ds-period" aria-pressed="false" data-id="' + p.id + '">' +
+      '<span class="material-icons ds-period__icon" aria-hidden="true">' + (p.icon || 'schedule') + '</span>' +
+      '<span class="ds-period__text"><span class="ds-period__name">' + p.label + '</span><span class="ds-period__range">' + p.start + '–' + p.end + '</span></span>' +
+      '<span class="ds-period__count" data-period-count="' + p.id + '"></span></button>';
+  }).join('');
+  const fid = isEdit ? 'form-edit-reminder' : 'form-new-reminder';
+  const step = function (n, id, title, help, body) {
+    return '<section class="ds-step" aria-labelledby="' + id + '"><h2 class="ds-step__title" id="' + id + '"><span class="ds-step__n" aria-hidden="true">' + n + '</span>' + title + '</h2>' +
+      (help ? '<p class="ds-step__help">' + help + '</p>' : '') + body + '</section>';
+  };
+  return '<div class="ds-page ds-remform">' +
+    '<header class="ds-topbar"><button type="button" class="back-btn ds-iconbtn" data-back="#lembretes" aria-label="Voltar"><span class="material-icons" aria-hidden="true">arrow_back</span></button>' +
+    '<img src="logo.png" alt="DailyMed" class="ds-topbar__logo" /><span class="ds-topbar__spacer" aria-hidden="true"></span></header>' +
+    '<main class="ds-main">' +
+    '<div class="ds-pagehead"><h1 class="ds-greeting">' + (isEdit ? 'Editar lembrete' : 'Novo lembrete') + '</h1><p class="ds-subtitle">' + (isEdit ? 'Muda o que precisares. O resto fica como está.' : 'Diz-nos que medicamento é e a que horas o tomas.') + '</p></div>' +
+    '<form id="' + fid + '"' + (isEdit ? ' data-id="' + escapeHtml(r.id) + '"' : '') + ' class="ds-form" novalidate>' +
+    '<div class="ds-message ds-message--error" id="rem-error" role="alert" tabindex="-1" hidden></div>' +
+    step(1, 'step-med', 'Medicamento', meds.length > 1 ? 'Toca no medicamento deste lembrete.' : '',
+      '<div id="rem-medication-list" class="ds-opts" role="group" aria-labelledby="step-med">' + medButtons + '</div>' +
+      '<input type="hidden" name="medicationId" id="rem-medication-id" value="' + (isEdit ? escapeHtml(r.medicationId || '') : '') + '" />') +
+    step(2, 'step-dates', 'Datas', '',
+      '<div class="ds-dates"><div class="ds-formfield"><label for="rem-start" class="ds-label">Começa a</label><input type="date" id="rem-start" name="startDate" required value="' + escapeHtml(isEdit ? (r.startDate || '') : todayStr()) + '" class="ds-input" /></div>' +
+      '<div class="ds-formfield"><label for="rem-end" class="ds-label">Termina a <span class="ds-label__opt">(opcional)</span></label><input type="date" id="rem-end" name="endDate" value="' + escapeHtml(isEdit ? (r.endDate || '') : '') + '" class="ds-input" aria-describedby="rem-end-help" /></div></div>' +
+      '<p class="ds-help" id="rem-end-help">Deixa em branco se não tiver data para acabar.</p>') +
+    step(3, 'step-times', 'Horários', 'Escolhe a parte do dia e depois a hora. Podes escolher até 3 horários, em partes do dia diferentes.',
+      '<div id="rem-period-list" class="ds-periods" role="group" aria-label="Parte do dia">' + periodButtons + '</div>' +
+      '<p class="ds-label ds-times__label" id="rem-time-label">Horas</p>' +
+      '<div id="rem-time-grid" class="ds-times" role="group" aria-labelledby="rem-time-label" aria-describedby="rem-time-help"></div>' +
+      '<p class="ds-help" id="rem-time-help">De 30 em 30 minutos. Toca outra vez numa hora para a tirar.</p>' +
+      '<p class="ds-message ds-message--warn" id="rem-time-msg" role="status" hidden></p>' +
+      '<div class="ds-chosen" aria-live="polite"><p class="ds-label">Horários escolhidos</p><ul id="rem-selected" class="ds-chosen__list"></ul></div>') +
+    step(4, 'step-review', 'Confirma', '', '<div class="ds-review" id="rem-review" aria-live="polite"></div>') +
+    '<button type="submit" class="ds-btn ds-btn--primary ds-btn--block ds-btn--lg">' + (isEdit ? 'Guardar alterações' : 'Criar lembrete') + '</button>' +
+    (isEdit ? '<button type="button" class="back-btn ds-btn ds-btn--quiet ds-btn--block" data-back="#lembretes">Cancelar</button>' : '') +
+    '</form></main></div>';
+}
+
+function viewLembretesNovo() { return reminderFormView('new', null); }
 
 function viewLembretesEditar(params) {
   const r = getReminderById(params.id);
   if (!r) return viewLembretes();
-  const meds = getMedications().filter(function (m) { return m.isActive; });
-  const medButtons = meds.length === 0
-    ? '<p class="text-xs text-on-surface-variant">Não existem medicamentos ativos.</p>'
-    : meds.map(function (m) {
-        const selected = m.id === r.medicationId;
-        return '<button type="button" class="med-option flex items-center justify-between w-full px-4 py-3 rounded-xl border ' +
-          (selected ? 'border-primary bg-primary-container' : 'border-outline bg-white') +
-          ' text-left" data-id="' + m.id + '">' +
-          '<span class="flex flex-col"><span class="text-sm font-medium">' + escapeHtml(m.name || '') + '</span><span class="text-xs text-on-surface-variant">' + escapeHtml(m.dosage || '') + '</span></span>' +
-          '<span class="material-icons text-primary text-lg med-check ' + (selected ? '' : 'opacity-0') + '">check_circle</span>' +
-          '</button>';
-      }).join('');
-  const periodButtons = PERIODOS.map(function (p, idx) {
-    const range = (p.start || '') + '–' + (p.end || '');
-    return '<button type="button" class="period-option flex items-center justify-between w-full px-4 py-3 rounded-xl border border-outline bg-white text-left' + (idx === 0 ? ' is-active' : '') + '" data-id="' + p.id + '">' +
-      '<span class="flex items-center gap-2"><span class="material-icons text-primary text-lg">' + (p.icon || 'schedule') + '</span><span class="text-sm font-medium">' + p.label + '</span></span>' +
-      '<span class="text-xs text-on-surface-variant">' + range + '</span>' +
-      '</button>';
-  }).join('');
-  return pageHeader('Editar Lembrete', '#lembretes') +
-    '<main class="app-main bg-white"><form id="form-edit-reminder" data-id="' + r.id + '" class="space-y-4">' +
-    '<div><label class="block text-sm font-medium mb-1">Medicamento ativo *</label><div id="rem-medication-list" class="space-y-2">' + medButtons + '</div><input type="hidden" name="medicationId" id="rem-medication-id" value="' + (r.medicationId || '') + '" required /></div>' +
-    '<div><label class="block text-sm font-medium mb-1">Data de início *</label><input type="date" name="startDate" required value="' + (r.startDate || '') + '" class="w-full px-4 py-2 input-outline" /></div>' +
-    '<div><label class="block text-sm font-medium mb-1">Data de fim</label><input type="date" name="endDate" value="' + (r.endDate || '') + '" class="w-full px-4 py-2 input-outline" /></div>' +
-    '<div>' +
-    '<label class="block text-sm font-medium mb-1">Seleciona o período</label>' +
-    '<div id="rem-period-list" class="space-y-2">' + periodButtons + '</div>' +
-    '<div class="mt-4">' +
-    '<p class="text-sm font-medium mb-1">Seleciona até 3 horários</p>' +
-    '<div id="rem-time-grid" class="grid grid-cols-3 gap-2" aria-describedby="rem-time-help-edit"></div>' +
-    '<p class="text-sm text-on-surface-variant mt-1" id="rem-time-help-edit">Os horários são sugeridos de 30 em 30 minutos dentro do período escolhido.</p>' +
-    '</div>' +
-    '</div>' +
-    '<button type="submit" class="w-full py-3 btn-primary font-medium rounded-xl btn-round">Guardar</button></form></main>';
+  return reminderFormView('edit', r);
 }
 
 function viewReciclagem() {
@@ -1617,152 +1624,107 @@ function afterRender(path, params) {
     options = options || {};
     var selectedTimes = (options.initialTimes || []).slice(0, 3);
     var medHidden = form.querySelector('#rem-medication-id');
-    if (options.initialMedicationId && medHidden) {
-      medHidden.value = options.initialMedicationId;
-    }
+    if (options.initialMedicationId && medHidden) medHidden.value = options.initialMedicationId;
+    var errBox = form.querySelector('#rem-error');
+    var timeMsg = form.querySelector('#rem-time-msg');
+    var chosenList = form.querySelector('#rem-selected');
+    var review = form.querySelector('#rem-review');
+    var startIn = form.querySelector('[name="startDate"]'), endIn = form.querySelector('[name="endDate"]');
+    var sortT = function (list) { return list.slice().sort(); };
 
-    // Seleção de medicamento (cards)
+    // Medicamento: um só escolhido (aria-pressed mostra o estado a leitores de ecrã)
     var medButtons = form.querySelectorAll('.med-option');
+    function markMed() {
+      medButtons.forEach(function (b) { var on = !!medHidden && b.dataset.id === medHidden.value; b.classList.toggle('is-selected', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    }
     medButtons.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var id = btn.dataset.id;
-        if (!id || !medHidden) return;
-        medHidden.value = id;
-        medButtons.forEach(function (other) {
-          other.classList.remove('border-primary', 'bg-primary-container');
-          other.classList.add('border-outline', 'bg-white');
-          var icon = other.querySelector('.med-check');
-          if (icon) icon.classList.add('opacity-0');
-        });
-        btn.classList.remove('border-outline', 'bg-white');
-        btn.classList.add('border-primary', 'bg-primary-container');
-        var icon = btn.querySelector('.med-check');
-        if (icon) icon.classList.remove('opacity-0');
-      });
+      btn.addEventListener('click', function () { if (!medHidden) return; medHidden.value = btn.dataset.id; markMed(); clearFieldError('step-med'); renderReview(); });
     });
+    // Só um medicamento: fica escolhido logo (continua a poder ser visto e mudado)
+    if (medHidden && !medHidden.value && medButtons.length === 1) medHidden.value = medButtons[0].dataset.id;
+    markMed();
 
-    // Períodos e grelha de horários (30 em 30 min)
     var periodBtns = form.querySelectorAll('.period-option');
     var timeGrid = form.querySelector('#rem-time-grid');
-    if (!timeGrid || !periodBtns.length) {
-      form._getSelectedTimes = function () { return selectedTimes.slice(); };
-      return;
-    }
+    var toMin = Core && Core.timeToMinutes ? Core.timeToMinutes : function (t) { var p = (t || '').split(':'); return (+p[0] || 0) * 60 + (+p[1] || 0); };
+    function getPeriodById(id) { return PERIODOS.find(function (p) { return p.id === id; }) || PERIODOS[0]; }
+    function periodOf(t) { var m = toMin(t); var p = PERIODOS.find(function (x) { return m >= toMin(x.start) && m <= toMin(x.end); }); return p ? p.id : null; }
+    var activePeriodId = Core && Core.pickPeriodId ? Core.pickPeriodId(options.initialTimes, PERIODOS) : (periodOf((options.initialTimes || [])[0]) || PERIODOS[0].id);
 
-    var timeToMinutes = Core && Core.timeToMinutes ? Core.timeToMinutes : function (t) {
-      var parts = (t || '').split(':');
-      var h = parseInt(parts[0] || '0', 10);
-      var m = parseInt(parts[1] || '0', 10);
-      return h * 60 + m;
-    };
-
-    var minutesToTime = Core && Core.minutesToTime ? Core.minutesToTime : function (min) {
-      var h = Math.floor(min / 60);
-      var m = min % 60;
-      return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
-    };
-
-    function getPeriodById(id) {
-      return PERIODOS.find(function (p) { return p.id === id; }) || PERIODOS[0];
-    }
-
-    var activePeriodId = (Core && Core.pickPeriodId)
-      ? Core.pickPeriodId(options.initialTimes, PERIODOS)
-      : (function () {
-          if (options.initialTimes && options.initialTimes.length) {
-            var t0 = options.initialTimes[0];
-            var baseMin = timeToMinutes(t0);
-            for (var i = 0; i < PERIODOS.length; i++) {
-              var p = PERIODOS[i];
-              if (!p.start || !p.end) continue;
-              var s = timeToMinutes(p.start);
-              var e = timeToMinutes(p.end);
-              if (baseMin >= s && baseMin <= e) return p.id;
-            }
-          }
-          var firstBtn = periodBtns[0];
-          return firstBtn ? firstBtn.dataset.id : (PERIODOS[0] && PERIODOS[0].id);
-        })();
-
-    function updatePeriodHighlight() {
+    function say(msg) { if (!timeMsg) return; timeMsg.textContent = msg || ''; timeMsg.hidden = !msg; }
+    function renderPeriods() {
       periodBtns.forEach(function (btn) {
-        var isActive = btn.dataset.id === activePeriodId;
-        btn.classList.toggle('is-active', isActive);
-        if (isActive) {
-          btn.classList.add('border-primary', 'bg-primary-container');
-          btn.classList.remove('border-outline', 'bg-white');
-        } else {
-          btn.classList.remove('border-primary', 'bg-primary-container');
-          btn.classList.add('border-outline', 'bg-white');
-        }
+        var on = btn.dataset.id === activePeriodId;
+        btn.classList.toggle('is-active', on); btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        var n = selectedTimes.filter(function (t) { return periodOf(t) === btn.dataset.id; }).length;
+        var c = btn.querySelector('[data-period-count]');
+        if (c) { c.textContent = n ? String(n) : ''; c.hidden = !n; c.setAttribute('aria-label', n ? n + (n === 1 ? ' horário escolhido' : ' horários escolhidos') : ''); }
       });
     }
-
     function renderTimeGrid() {
       var period = getPeriodById(activePeriodId);
-      if (!period || !period.start || !period.end) {
-        timeGrid.innerHTML = '';
-        return;
-      }
-      var html = '';
-      var slots = (Core && Core.buildTimeGrid)
-        ? Core.buildTimeGrid(period.start, period.end, 30)
-        : (function () {
-            var startMin = timeToMinutes(period.start);
-            var endMin = timeToMinutes(period.end);
-            var list = [];
-            for (var m = startMin; m <= endMin; m += 30) list.push(minutesToTime(m));
-            return list;
-          })();
-      for (var i = 0; i < slots.length; i++) {
-        var t = slots[i];
-        var selected = selectedTimes.indexOf(t) !== -1;
-        html += '<button type="button" class="time-chip px-3 py-1.5 rounded-full text-xs font-medium border ' +
-          (selected ? 'border-primary bg-primary text-on-primary' : 'border-outline bg-white text-black') +
-          '" data-time="' + t + '">' + t + '</button>';
-      }
-      timeGrid.innerHTML = html;
+      if (!timeGrid || !period) return;
+      var list = Core && Core.buildTimeGrid ? Core.buildTimeGrid(period.start, period.end, 30) : [];
+      timeGrid.innerHTML = list.map(function (t) {
+        var on = selectedTimes.indexOf(t) !== -1;
+        return '<button type="button" class="time-chip ds-timechip' + (on ? ' is-selected' : '') + '" aria-pressed="' + on + '" data-time="' + t + '">' + (on ? '<span class="material-icons" aria-hidden="true">check</span>' : '') + t + '</button>';
+      }).join('');
     }
-
-    periodBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        activePeriodId = btn.dataset.id;
-        updatePeriodHighlight();
-        renderTimeGrid();
-      });
+    function renderChosen() {
+      if (!chosenList) return;
+      chosenList.innerHTML = selectedTimes.length
+        ? sortT(selectedTimes).map(function (t) { return '<li class="ds-chosen__item"><span class="ds-chosen__time">' + t + '</span><button type="button" class="ds-chosen__rm" data-remove-time="' + t + '" aria-label="Tirar ' + t + '"><span class="material-icons" aria-hidden="true">close</span></button></li>'; }).join('')
+        : '<li class="ds-chosen__none">Ainda nenhum.</li>';
+    }
+    function renderReview() {
+      if (!review) return;
+      var mb = medHidden && medHidden.value ? form.querySelector('.med-option[data-id="' + CSS.escape(medHidden.value) + '"]') : null;
+      var s0 = startIn && startIn.value, e0 = endIn && endIn.value;
+      var row = function (label, val, missing) { return '<div class="ds-review__row"><dt>' + label + '</dt><dd' + (missing ? ' class="is-missing"' : '') + '>' + val + '</dd></div>'; };
+      var tt = sortT(selectedTimes);
+      review.innerHTML = '<dl>' +
+        row('Medicamento', mb ? escapeHtml(mb.dataset.name) + (mb.dataset.dosage ? ' · ' + escapeHtml(mb.dataset.dosage) : '') : 'Por escolher', !mb) +
+        row('Quando', s0 ? 'Todos os dias, de ' + fmtDayPt(s0) + (e0 ? ' a ' + fmtDayPt(e0) : ', sem data de fim') : 'Falta a data de início', !s0) +
+        row(tt.length === 1 ? 'Horário' : 'Horários', tt.length ? tt.join(', ') : 'Por escolher', !tt.length) + '</dl>';
+    }
+    function renderAll() { renderPeriods(); renderTimeGrid(); renderChosen(); renderReview(); }
+    function toggleTime(t) {
+      var res = Core && Core.toggleTimeSelection ? Core.toggleTimeSelection(selectedTimes, t, 3) : null;
+      if (res) { if (res.exceeded) { say('Já tens 3 horários escolhidos. Tira um para escolheres outro.'); return; } selectedTimes = res.times; }
+      say(''); clearFieldError('step-times'); renderAll();
+    }
+    periodBtns.forEach(function (btn) { btn.addEventListener('click', function () { activePeriodId = btn.dataset.id; say(''); renderPeriods(); renderTimeGrid(); }); });
+    if (timeGrid) timeGrid.addEventListener('click', function (e) {
+      var chip = e.target.closest('.time-chip'); if (!chip || !chip.dataset.time) return;
+      var t = chip.dataset.time; toggleTime(t);
+      var again = timeGrid.querySelector('[data-time="' + t + '"]'); if (again) again.focus({ preventScroll: true });
     });
+    if (chosenList) chosenList.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-remove-time]'); if (!b) return; toggleTime(b.dataset.removeTime);
+    });
+    [startIn, endIn].forEach(function (inp) { if (inp) inp.addEventListener('change', function () { clearFieldError('step-dates'); renderReview(); }); });
 
-    timeGrid.addEventListener('click', function (e) {
-      var chip = e.target.closest('.time-chip');
-      if (!chip) return;
-      var t = chip.dataset.time;
-      if (!t) return;
-      if (Core && Core.toggleTimeSelection) {
-        var res = Core.toggleTimeSelection(selectedTimes, t, 3);
-        selectedTimes = res.times;
-        if (res.exceeded) {
-          alert('Só podes selecionar até 3 horários distintos.');
-          return;
-        }
-      } else {
-        var idx = selectedTimes.indexOf(t);
-        if (idx !== -1) {
-          selectedTimes.splice(idx, 1);
-        } else {
-          if (selectedTimes.length >= 3) {
-            alert('Só podes selecionar até 3 horários distintos.');
-            return;
-          }
-          selectedTimes.push(t);
-        }
+    function clearFieldError(stepId) {
+      var sec = form.querySelector('[aria-labelledby="' + stepId + '"]'); if (sec) sec.classList.remove('has-error');
+    }
+    /** Validação antes de gravar: mensagens simples, junto ao topo, e a secção com o problema assinalada. */
+    form._validate = function () {
+      var errs = [];
+      if (!medHidden || !medHidden.value) errs.push(['step-med', 'Escolhe o medicamento.']);
+      if (!startIn || !startIn.value) errs.push(['step-dates', 'Indica o dia em que começa.']);
+      else if (endIn && endIn.value && endIn.value < startIn.value) errs.push(['step-dates', 'O dia em que termina não pode ser antes do dia em que começa.']);
+      if (!selectedTimes.length) errs.push(['step-times', 'Escolhe pelo menos um horário.']);
+      form.querySelectorAll('.ds-step').forEach(function (sec) { sec.classList.remove('has-error'); });
+      errs.forEach(function (e) { var sec = form.querySelector('[aria-labelledby="' + e[0] + '"]'); if (sec) sec.classList.add('has-error'); });
+      if (errBox) {
+        errBox.innerHTML = errs.length ? '<span class="material-icons" aria-hidden="true">error_outline</span><div><p class="ds-message__title">Falta pouco para guardar:</p><ul>' + errs.map(function (e) { return '<li>' + e[1] + '</li>'; }).join('') + '</ul></div>' : '';
+        errBox.hidden = !errs.length;
+        if (errs.length) { errBox.focus(); errBox.scrollIntoView({ block: 'center', behavior: 'auto' }); }
       }
-      renderTimeGrid();
-    });
-
-    updatePeriodHighlight();
-    renderTimeGrid();
-
+      return !errs.length;
+    };
     form._getSelectedTimes = function () { return selectedTimes.slice(); };
+    renderAll();
   }
 
   var formNewRem = document.getElementById('form-new-reminder');
@@ -1770,13 +1732,9 @@ function afterRender(path, params) {
     setupReminderForm(formNewRem, { initialTimes: [] });
     formNewRem.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (!formNewRem._validate()) return;
       var fd = new FormData(formNewRem);
-      var times = (typeof formNewRem._getSelectedTimes === 'function') ? formNewRem._getSelectedTimes() : [];
-      if (!times.length) {
-        alert('Seleciona pelo menos um horário.');
-        return;
-      }
-      if (times.length > 3) times = times.slice(0, 3);
+      var times = formNewRem._getSelectedTimes().slice(0, 3);
       var rem = {
         id: genId(),
         medicationId: fd.get('medicationId'),
@@ -1793,6 +1751,7 @@ function afterRender(path, params) {
       var resRemNew = saveReminder(rem);
       if (V2UI.isV2() ? !V2UI.report(resRemNew, null) : !resRemNew) return;
       showToast('Lembrete criado', 'check_circle');
+      setUiFlash('reminder', rem.id);
       scheduleReminderNotifications();
       navigateAfterSave('lembretes');
     });
@@ -1810,16 +1769,12 @@ function afterRender(path, params) {
     });
     formEditRem.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (!formEditRem._validate()) return;
       var id = formEditRem.dataset.id;
       var fd = new FormData(formEditRem);
       var r = getReminderById(id);
       if (!r) return;
-      var timesEdit = (typeof formEditRem._getSelectedTimes === 'function') ? formEditRem._getSelectedTimes() : [];
-      if (!timesEdit.length) {
-        alert('Seleciona pelo menos um horário.');
-        return;
-      }
-      if (timesEdit.length > 3) timesEdit = timesEdit.slice(0, 3);
+      var timesEdit = formEditRem._getSelectedTimes().slice(0, 3);
       r.medicationId = fd.get('medicationId');
       r.startDate = fd.get('startDate');
       r.endDate = fd.get('endDate') || null;
@@ -1829,6 +1784,7 @@ function afterRender(path, params) {
       var resRemEdit = saveReminder(r);
       if (V2UI.isV2() ? !V2UI.report(resRemEdit, null) : !resRemEdit) return;
       showToast('Lembrete guardado', 'check_circle');
+      setUiFlash('reminder', r.id);
       scheduleReminderNotifications();
       navigateAfterSave('lembretes');
     });
@@ -1897,10 +1853,19 @@ function afterRender(path, params) {
       alert('Lembrete adiado para ' + horaTexto + ' (simulação em HTML / navegador).');
     });
   });
-  document.querySelectorAll('.deactivate-reminder-btn').forEach(function (btn) {
+  document.querySelectorAll('.deactivate-reminder-btn, .reactivate-reminder-btn').forEach(function (btn) {
     btn.addEventListener('click', function () {
+      var on = btn.classList.contains('reactivate-reminder-btn');
       var r = getReminderById(btn.dataset.id);
-      if (r) { r.isActive = false; saveReminder(r); }
+      if (r) {
+        r.isActive = on;
+        var res = saveReminder(r);
+        var ok = V2UI.isV2() ? V2UI.report(res, null) : !!res;
+        if (ok) {
+          showToast(on ? 'Lembrete reativado' : 'Lembrete desativado. Os registos antigos ficam guardados.', on ? 'notifications_active' : 'notifications_off');
+          if (on) setUiFlash('reminder', r.id);
+        }
+      }
       scheduleReminderNotifications();
       runRoute();
     });
