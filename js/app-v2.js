@@ -116,7 +116,7 @@ var V2UI = (function () {
 
   // ---------- tomas ----------
   var STATUS_INFO = {
-    pendente: { label: 'Pendente', icon: 'schedule', cls: 'neutral' },
+    pendente: { label: 'Prevista', icon: 'schedule', cls: 'neutral' },
     por_registar: { label: 'Por registar', icon: 'pending_actions', cls: 'amber' },
     adiada: { label: 'Adiada', icon: 'snooze', cls: 'neutral' },
     inexistente: { label: 'Este horário não existe hoje (mudança de hora)', icon: 'update', cls: 'neutral' },
@@ -141,11 +141,12 @@ var V2UI = (function () {
     var data = ' data-slot="' + esc(slot.slotKey) + '" data-reminder="' + esc(slot.reminderId) + '" data-date="' + esc(slot.date) + '" data-time="' + esc(slot.time) + '"';
     var actions = '';
     if (!rec) {
+      // Sprint 4: os três botões primeiro; o motivo (opcional, usado em "Não tomei") fica a seguir.
       actions = '<button type="button" class="slot-btn slot-btn--primary" data-action="dose-taken" data-op="' + oid() + '"' + data + '>Tomei</button>' +
-        '<select class="slot-reason" aria-label="Motivo (opcional)" data-reason-for="' + esc(slot.slotKey) + '"><option value="">Motivo (opcional)</option>' +
-        Object.keys(REASONS).map(function (k) { return '<option value="' + k + '">' + esc(REASONS[k]) + '</option>'; }).join('') + '</select>' +
         '<button type="button" class="slot-btn" data-action="dose-not-taken" data-op="' + oid() + '"' + data + '>Não tomei</button>' +
-        (slot.status !== 'inexistente' ? '<button type="button" class="slot-btn slot-btn--ghost" data-action="dose-snooze" data-op="' + oid() + '"' + data + '>Adiar 15 min</button>' : '');
+        (slot.status !== 'inexistente' ? '<button type="button" class="slot-btn slot-btn--ghost" data-action="dose-snooze" data-op="' + oid() + '"' + data + '>Adiar 15 min</button>' : '') +
+        '<select class="slot-reason" aria-label="Motivo de não tomar (opcional)" data-reason-for="' + esc(slot.slotKey) + '"><option value="">Motivo (opcional)</option>' +
+        Object.keys(REASONS).map(function (k) { return '<option value="' + k + '">' + esc(REASONS[k]) + '</option>'; }).join('') + '</select>';
     } else if (rec.status === 'taken' || rec.status === 'not_taken') {
       var other = rec.status === 'taken' ? 'not_taken' : 'taken';
       var rdata = ' data-record="' + esc(rec.id) + '" data-rev="' + rec.revisions.length + '"';
@@ -169,6 +170,27 @@ var V2UI = (function () {
   }
   function minutesUntil(ms) { var m = Math.round((ms - Date.now()) / 60000); return m < 60 ? 'daqui a ' + m + ' min' : 'daqui a ' + Math.floor(m / 60) + ' h ' + (m % 60 ? (m % 60) + ' min' : ''); }
 
+  /** Saudação pela hora local (sem nome: a app não guarda o nome do utilizador). */
+  function greeting(d) { var h = d.getHours(); return h >= 5 && h < 12 ? 'Bom dia' : (h >= 12 && h < 20 ? 'Boa tarde' : 'Boa noite'); }
+  var LINE_STATE = { taken: ['ok', 'tomada'], not_taken: ['not', 'não tomada'], por_registar: ['due', 'por registar'], adiada: ['snoozed', 'adiada'], pendente: ['upcoming', 'prevista'] };
+  /**
+   * "Linha do dia": as tomas de hoje numa régua de 24 h, na posição da hora e com a cor do estado calculado
+   * por DailyMedV2.slotsForDay (não recalcula nada). Os horários inexistentes (mudança de hora) ficam de fora.
+   */
+  function dayLine(slots) {
+    var now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+    var shown = slots.filter(function (x) { return LINE_STATE[x.status]; });
+    if (!shown.length) return '';
+    var pos = function (t) { var p = String(t).split(':'); return Math.round(1000 * ((+p[0]) * 60 + (+p[1])) / 1440) / 10; };
+    var label = 'Linha do dia: ' + shown.map(function (x) { return x.time + ' ' + LINE_STATE[x.status][1]; }).join(', ') + '. Agora são ' + now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) + '.';
+    return '<div class="ds-dayline" id="day-line" role="img" aria-label="' + esc(label) + '">' +
+      '<div class="ds-dayline__track">' +
+      '<span class="ds-dayline__past" style="width:' + (Math.round(1000 * nowMin / 1440) / 10) + '%"></span>' +
+      shown.map(function (x) { return '<span class="ds-dayline__dot ds-dayline__dot--' + LINE_STATE[x.status][0] + '" data-line-slot="' + esc(x.slotKey) + '" data-state="' + x.status + '" style="left:' + pos(x.time) + '%"></span>'; }).join('') +
+      '<span class="ds-dayline__now" style="left:' + (Math.round(1000 * nowMin / 1440) / 10) + '%"></span></div>' +
+      '<div class="ds-dayline__ticks" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div></div>';
+  }
+
   function viewHomeV2() {
     var s = st();
     var slots = todaySlots();
@@ -182,11 +204,16 @@ var V2UI = (function () {
     var next = DMInsights.nextDose(slots, Date.now());
     var pct = function (n) { return c.total ? Math.round(1000 * n / c.total) / 10 : 0; };
 
+    var emptyBox = function (kind, icon, title, text, href, cta, primary) {
+      return '<div class="ds-empty" id="home-empty" data-empty="' + kind + '"><div class="ds-empty__art"><span class="material-icons" aria-hidden="true">' + icon + '</span></div>' +
+        '<p class="ds-empty__title">' + title + '</p>' + (text ? '<p class="ds-empty__text">' + text + '</p>' : '') +
+        '<a href="' + href + '" class="ds-btn ' + (primary ? 'ds-btn--primary' : 'ds-btn--secondary') + '">' + cta + '</a></div>';
+    };
     var empty;
-    if (!meds.length) empty = '<div class="empty-state" id="home-empty" data-empty="no-meds"><div class="empty-icon"><span class="material-icons">medication</span></div><p>Ainda não tens medicamentos.</p><p class="text-sm">Adiciona o primeiro e depois cria um lembrete com os horários.</p><a href="#medicacao-adicionar" class="inline-flex mt-3 px-4 py-2 btn-primary">Adicionar medicamento</a></div>';
-    else if (!activeRems) empty = '<div class="empty-state" id="home-empty" data-empty="no-reminders"><div class="empty-icon"><span class="material-icons">notifications_none</span></div><p>Ainda não há lembretes ativos.</p><p class="text-sm">Cria um lembrete para veres aqui as tomas de cada dia.</p><a href="#lembretes-novo" class="inline-flex mt-3 px-4 py-2 btn-primary">Criar lembrete</a></div>';
-    else empty = '<div class="empty-state" id="home-empty" data-empty="no-slots"><p>Não há tomas previstas para hoje.</p><a href="#calendario" class="inline-flex mt-3 px-4 py-2 btn-outline">Ver calendário</a></div>';
-    var list = slots.length ? '<ul class="slot-list" id="slots-today">' + slots.map(slotRow).join('') + '</ul>' : empty;
+    if (!meds.length) empty = emptyBox('no-meds', 'medication', 'Ainda não tens medicamentos.', 'Adiciona o primeiro e depois cria um lembrete com os horários.', '#medicacao-adicionar', 'Adicionar medicamento', true);
+    else if (!activeRems) empty = emptyBox('no-reminders', 'notifications_none', 'Ainda não há lembretes ativos.', 'Cria um lembrete para veres aqui as tomas de cada dia.', '#lembretes-novo', 'Criar lembrete', true);
+    else empty = emptyBox('no-slots', 'event_available', 'Não há tomas previstas para hoje.', '', '#calendario', 'Ver calendário', false);
+    var list = slots.length ? '<ul class="slot-list ds-slots" id="slots-today">' + slots.map(slotRow).join('') + '</ul>' : empty;
 
     var chips = [
       ['taken', 'Tomadas', c.taken], ['not_taken', 'Não tomadas', c.notTaken], ['due', 'Por registar', c.due],
@@ -194,36 +221,52 @@ var V2UI = (function () {
     ].map(function (x) { return '<li class="day-chip day-chip--' + x[0] + '" data-count="' + x[0] + '"><span class="day-chip__n">' + x[2] + '</span><span class="day-chip__l">' + x[1] + '</span></li>'; }).join('');
 
     var nextHtml = next
-      ? '<a href="#lembretes" class="next-dose" id="next-dose"><span class="material-icons" aria-hidden="true">alarm</span><div><p class="next-dose__label">Próxima toma</p><p class="next-dose__text"><strong>' + esc(next.slot.time) + '</strong> · ' + esc(next.slot.medicationName) + (next.slot.dosage ? ' ' + esc(next.slot.dosage) : '') + '</p><p class="next-dose__sub">' + esc(minutesUntil(next.at)) + (next.slot.status === 'adiada' ? ' (adiada)' : '') + '</p></div></a>'
-      : (c.total ? '<p class="next-dose next-dose--none" id="next-dose">' + (c.due ? 'Há ' + c.due + (c.due === 1 ? ' toma' : ' tomas') + ' por registar.' : 'Não há mais tomas previstas para hoje.') + '</p>' : '');
+      ? '<a href="#lembretes" class="ds-next" id="next-dose"><span class="ds-next__icon material-icons" aria-hidden="true">alarm</span><span class="ds-next__body"><span class="ds-next__label">Próxima toma · ' + esc(minutesUntil(next.at)) + (next.slot.status === 'adiada' ? ' (adiada)' : '') + '</span>' +
+        '<span class="ds-next__text"><strong>' + esc(next.slot.time) + '</strong> ' + esc(next.slot.medicationName) + (next.slot.dosage ? ' ' + esc(next.slot.dosage) : '') + '</span></span><span class="material-icons ds-next__chev" aria-hidden="true">chevron_right</span></a>'
+      : (c.total ? '<p class="ds-next ds-next--none" id="next-dose">' + (c.due ? 'Há ' + c.due + (c.due === 1 ? ' toma' : ' tomas') + ' por registar.' : 'Não há mais tomas previstas para hoje.') + '</p>' : '');
 
+    var alert = function (id, href, tone, icon, title, sub, n) {
+      return '<a href="' + href + '" class="ds-alert ds-alert--' + tone + '" id="' + id + '"><span class="ds-alert__icon material-icons" aria-hidden="true">' + icon + '</span>' +
+        '<span class="ds-alert__body"><span class="ds-alert__title">' + title + '</span><span class="ds-alert__sub">' + sub + '</span></span><span class="ds-alert__n">' + n + '</span></a>';
+    };
     var alerts = [];
-    if (lowOnly) alerts.push('<a href="#medicacao-armario?filter=baixo" class="summary-card summary-card--danger" id="alert-low"><div><p class="summary-title">Stock baixo</p><p class="summary-sub">5 tomas ou menos</p></div><div class="summary-value">' + lowOnly + '</div></a>');
-    if (review) alerts.push('<a href="#medicacao-armario?filter=baixo" class="summary-card summary-card--warning" id="alert-review"><div><p class="summary-title">Stock por confirmar</p><p class="summary-sub">Faltou stock numa toma: confirma a quantidade</p></div><div class="summary-value">' + review + '</div></a>');
-    if (expiring) alerts.push('<a href="#medicacao-armario?filter=expirando" class="summary-card summary-card--warning" id="alert-expiring"><div><p class="summary-title">Validade próxima</p><p class="summary-sub">Medicamentos a expirar</p></div><div class="summary-value">' + expiring + '</div></a>');
+    if (lowOnly) alerts.push(alert('alert-low', '#medicacao-armario?filter=baixo', 'danger', 'inventory_2', 'Stock baixo', '5 tomas ou menos', lowOnly));
+    if (review) alerts.push(alert('alert-review', '#medicacao-armario?filter=baixo', 'warn', 'rule', 'Stock por confirmar', 'Faltou stock numa toma: confirma a quantidade', review));
+    if (expiring) alerts.push(alert('alert-expiring', '#medicacao-armario?filter=expirando', 'warn', 'event_busy', 'Validade próxima', 'Medicamentos a expirar', expiring));
 
-    return '<header class="relative px-4 flex items-center justify-center gap-3 bg-white">' +
-      '<img src="logo.png" alt="DailyMed" class="app-logo object-contain" />' +
-      '<a href="#definicoes" class="header-action" aria-label="Definições"><span class="material-icons">settings</span></a></header>' +
-      '<main class="app-main space-y-5 bg-white">' +
-      '<section class="day-panel" aria-labelledby="day-date">' +
-      '<p class="day-panel__date" id="day-date">' + esc(longDate(today())) + '</p>' +
-      (c.total ? '<p class="next-step-text" id="progress-today">' + c.registered + ' de ' + c.total + ' tomas registadas</p>' +
-        '<div class="progress-bar progress-bar--split" role="img" aria-label="' + c.taken + ' tomadas, ' + c.notTaken + ' não tomadas, ' + (c.total - c.registered) + ' sem registo"><span class="progress-bar__taken" style="width:' + pct(c.taken) + '%"></span><span class="progress-bar__not" style="width:' + pct(c.notTaken) + '%"></span></div>' +
-        '<ul class="day-chips" aria-label="Resumo do dia">' + chips + '</ul>'
-        : '<p class="next-step-text" id="progress-today" data-empty="true">Sem tomas previstas para hoje</p>') + // sem "0 de 0" nem contagens a zero
+    var shortcut = function (href, icon, label, id, primary) {
+      return '<a href="' + href + '" class="home-action ds-shortcut' + (primary ? ' ds-shortcut--primary' : '') + '"' + (id ? ' id="' + id + '"' : '') + '><span class="ds-shortcut__icon material-icons" aria-hidden="true">' + icon + '</span><span class="ds-shortcut__label">' + label + '</span></a>';
+    };
 
-      (c.nonexistent ? '<p class="text-xs text-on-surface-variant" id="day-nonexistent">' + c.nonexistent + ' horário(s) não existe(m) hoje por causa da mudança de hora e não conta(m) como em falta.</p>' : '') +
-      nextHtml + '</section>' +
-      '<section class="space-y-2"><h2 class="section-label">Tomas de hoje</h2>' + list + '</section>' +
-      (alerts.length ? '<section class="space-y-2" aria-label="Atenção"><h2 class="section-label">Atenção</h2><div class="space-y-3">' + alerts.join('') + '</div></section>' : '') +
+    var hero = '<section class="ds-card ds-card--hero ds-today" aria-label="Resumo de hoje">' +
+      (c.total
+        ? '<p class="ds-today__big" id="progress-today"><span class="ds-today__n">' + c.registered + '</span> de ' + c.total + ' tomas registadas</p>' +
+          '<div class="ds-progress" role="img" aria-label="' + c.taken + ' tomadas, ' + c.notTaken + ' não tomadas, ' + (c.total - c.registered) + ' sem registo"><span class="ds-progress__ok progress-bar__taken" style="width:' + pct(c.taken) + '%"></span><span class="ds-progress__not progress-bar__not" style="width:' + pct(c.notTaken) + '%"></span></div>' +
+          dayLine(slots) +
+          '<ul class="day-chips ds-counts" aria-label="Resumo do dia">' + chips + '</ul>'
+        : '<p class="ds-today__big ds-today__big--empty" id="progress-today" data-empty="true">Sem tomas previstas para hoje</p>') + // sem "0 de 0" nem contagens a zero
+      (c.nonexistent ? '<p class="ds-today__note" id="day-nonexistent">' + c.nonexistent + ' horário(s) não existe(m) hoje por causa da mudança de hora e não conta(m) como em falta.</p>' : '') +
+      nextHtml + '</section>';
+
+    return '<div class="ds-page ds-home">' +
+      '<header class="ds-topbar"><img src="logo.png" alt="DailyMed" class="ds-topbar__logo" />' +
+      '<a href="#definicoes" class="ds-iconbtn" aria-label="Definições"><span class="material-icons" aria-hidden="true">settings</span></a></header>' +
+      '<main class="ds-main">' +
+      '<div class="ds-pagehead"><h1 class="ds-greeting">' + greeting(new Date()) + '</h1><p class="ds-subtitle" id="day-date">' + esc(longDate(today())) + '</p></div>' +
+      hero +
+      '<section class="ds-section" aria-labelledby="h-slots"><div class="ds-section__head"><h2 class="ds-h2 section-label" id="h-slots">Tomas de hoje</h2><a href="#lembretes" class="ds-link">Lembretes</a></div>' + list + '</section>' +
+      (alerts.length ? '<section class="ds-section" aria-labelledby="h-alerts"><h2 class="ds-h2 section-label" id="h-alerts">Atenção</h2><div class="ds-alerts">' + alerts.join('') + '</div></section>' : '') +
       '<span class="sr-only" id="low-stock-count">' + low + '</span>' +
-      '<section aria-label="Atalhos"><h2 class="section-label">Atalhos</h2><div class="home-actions">' +
-      '<a href="#medicacao-adicionar" class="home-action" id="shortcut-add-med"><span class="material-icons" aria-hidden="true">add_circle</span>Adicionar medicamento</a>' +
-      '<a href="#lembretes-novo" class="home-action" id="shortcut-add-reminder"><span class="material-icons" aria-hidden="true">alarm_add</span>Criar lembrete</a>' +
-      '<a href="#calendario" class="home-action"><span class="material-icons" aria-hidden="true">calendar_month</span>Calendário</a>' +
-      '<a href="#relatorio" class="home-action"><span class="material-icons" aria-hidden="true">description</span>Relatório</a>' +
-      '</div></section></main>';
+      '<section class="ds-section" aria-labelledby="h-shortcuts"><h2 class="ds-h2 section-label" id="h-shortcuts">Atalhos</h2>' +
+      '<div class="ds-shortcuts ds-shortcuts--primary">' +
+      shortcut('#medicacao-adicionar', 'add', 'Adicionar medicamento', 'shortcut-add-med', true) +
+      shortcut('#lembretes-novo', 'alarm_add', 'Criar lembrete', 'shortcut-add-reminder', true) + '</div>' +
+      '<div class="ds-shortcuts">' +
+      shortcut('#medicacao-armario', 'medication', 'Armário', 'shortcut-cabinet') +
+      shortcut('#medicacao-historico', 'history', 'Histórico', 'shortcut-history') +
+      shortcut('#calendario', 'calendar_month', 'Calendário', 'shortcut-calendar') +
+      shortcut('#relatorio', 'description', 'Relatório', 'shortcut-report') +
+      '</div></section></main></div>';
   }
 
   // ---------- calendário ----------
