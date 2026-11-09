@@ -83,9 +83,15 @@
   function init() {
     var saved = load();
     var hi = histIdx();
-    if (saved && hi !== null && hi < saved.stack.length) { S.state = saved; S.state = reduce(S.state, { hash: currentHash(), histIdx: hi }); }
-    else if (saved && hi === null) { S.state = saved; S.state = reduce(S.state, { hash: currentHash(), histIdx: null }); } // URL novo escrito neste separador
-    else { S.state = reduce({ stack: [], idx: -1 }, { hash: currentHash(), histIdx: null }); } // separador novo / abertura direta
+    if (saved && hi !== null && hi < saved.stack.length) {
+      // Recarregar, ou voltar/avançar do browser para uma entrada que a app já conhece: retoma a posição.
+      S.state = reduce(saved, { hash: currentHash(), histIdx: hi });
+    } else {
+      // Documento carregado sem índice da app (separador novo, URL escrito, ligação externa, regresso depois de outro
+      // site no mesmo separador): a entrada anterior do browser pode ser de fora da app, por isso a pilha recomeça.
+      // "Voltar" usa então o destino data-back em vez de history.back().
+      S.state = reduce({ stack: [], idx: -1 }, { hash: currentHash(), histIdx: null });
+    }
     stamp(S.state.idx);
     save();
     global.addEventListener('hashchange', record); // registado antes do router da app (este ficheiro carrega primeiro)
