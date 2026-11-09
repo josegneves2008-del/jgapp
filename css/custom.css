@@ -1208,3 +1208,16 @@ body.dark, body.dark.bg-white { background: var(--background) !important; color:
 .dark #bottom-nav { background: #1f1f27; }
 /* contraste: ligações de ação em lilás escuro */
 .btn-link--primary { color: var(--primary-strong) !important; }
+/* Auditoria: palavras inteiras nas contagens em ecrãs estreitos */
+.day-chip__l { overflow-wrap: normal; word-break: keep-all; hyphens: manual; }
+@media (max-width: 380px) { .day-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Auditoria: contraste no tema escuro (cartões da ficha e do calendário, rótulos, títulos de secção, stock) */
+.dark .med-detail-card { background: var(--card); border-color: var(--card-border); color: #f3f4f6; }
+.dark .med-detail-card p, .dark .med-detail-card dd, .dark .med-detail-card span:not(.pill):not(.material-icons), .dark .med-detail-card li { color: #e5e7eb; }
+.dark .med-detail-title { color: #c9bdf0; }
+.dark .med-form-label, .dark label { color: #e5e7eb; }
+.dark .section-label { color: #c4c4cc; }
+.dark .med-card__stock--ok { color: #4ade80; }
+.dark .med-card__stock--low, .dark .med-card__stock--review { color: #fca5a5; }
+.day-chip__l { color: #4b5563; }
+.dark .day-chip__l { color: #d1d5db; }

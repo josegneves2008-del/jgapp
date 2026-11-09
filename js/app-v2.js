@@ -208,9 +208,11 @@ var V2UI = (function () {
       '<main class="app-main space-y-5 bg-white">' +
       '<section class="day-panel" aria-labelledby="day-date">' +
       '<p class="day-panel__date" id="day-date">' + esc(longDate(today())) + '</p>' +
-      '<p class="next-step-text" id="progress-today">' + c.registered + ' de ' + c.total + ' tomas registadas</p>' +
-      '<div class="progress-bar progress-bar--split" role="img" aria-label="' + c.taken + ' tomadas, ' + c.notTaken + ' não tomadas, ' + (c.total - c.registered) + ' sem registo"><span class="progress-bar__taken" style="width:' + pct(c.taken) + '%"></span><span class="progress-bar__not" style="width:' + pct(c.notTaken) + '%"></span></div>' +
-      '<ul class="day-chips" aria-label="Resumo do dia">' + chips + '</ul>' +
+      (c.total ? '<p class="next-step-text" id="progress-today">' + c.registered + ' de ' + c.total + ' tomas registadas</p>' +
+        '<div class="progress-bar progress-bar--split" role="img" aria-label="' + c.taken + ' tomadas, ' + c.notTaken + ' não tomadas, ' + (c.total - c.registered) + ' sem registo"><span class="progress-bar__taken" style="width:' + pct(c.taken) + '%"></span><span class="progress-bar__not" style="width:' + pct(c.notTaken) + '%"></span></div>' +
+        '<ul class="day-chips" aria-label="Resumo do dia">' + chips + '</ul>'
+        : '<p class="next-step-text" id="progress-today" data-empty="true">Sem tomas previstas para hoje</p>') + // sem "0 de 0" nem contagens a zero
+
       (c.nonexistent ? '<p class="text-xs text-on-surface-variant" id="day-nonexistent">' + c.nonexistent + ' horário(s) não existe(m) hoje por causa da mudança de hora e não conta(m) como em falta.</p>' : '') +
       nextHtml + '</section>' +
       '<section class="space-y-2"><h2 class="section-label">Tomas de hoje</h2>' + list + '</section>' +
@@ -229,7 +231,14 @@ var V2UI = (function () {
   var REC_LABEL = { taken: 'Tomada', not_taken: 'Não tomada', legacy_unverified: 'Importada (não confirmada)' };
   function viewCalendar(params) {
     var s = st();
-    if (!s) return pageHeader('Calendário', '#home') + '<main class="app-main space-y-4 bg-white"><div class="empty-state"><p>O calendário usa os registos por horário da versão 2 dos dados.</p><a href="#atualizar-dados" class="inline-flex mt-3 px-4 py-2 btn-primary">Saber mais e atualizar</a></div></main>';
+    if (!s) {
+      var ls = DMStore.status().loadedStatus;
+      // Em recuperação ou com uma atualização por concluir não se sugere "atualizar": mostra-se o estado real.
+      var body = (ls === 'damaged' || ls === 'migrating')
+        ? '<div class="empty-state" id="cal-unavailable" data-reason="recovery"><p>O calendário está indisponível enquanto os dados estão em recuperação. Nada foi alterado.</p><a href="#atualizar-dados" class="inline-flex mt-3 px-4 py-2 btn-primary">Ver recuperação</a></div>'
+        : '<div class="empty-state" id="cal-unavailable" data-reason="v1"><p>O calendário usa os registos por horário da versão 2 dos dados. Os teus dados ainda estão na versão 1 e não são alterados sem o teu pedido.</p><a href="#atualizar-dados" class="inline-flex mt-3 px-4 py-2 btn-primary">Saber mais e atualizar</a></div>';
+      return pageHeader('Calendário', '#home') + '<main class="app-main space-y-4 bg-white">' + body + '</main>';
+    }
     var td = today();
     var sel = DailyMedV2.isValidDateStr(params.d) ? params.d : td;
     var ym = /^\d{4}-\d{2}$/.test(params.m || '') ? params.m : sel.slice(0, 7);
