@@ -387,6 +387,7 @@ var V2UI = (function () {
       '<h2 class="cal-title ds-month__title" id="cal-title" aria-live="polite">' + esc(monthName) + '</h2>' +
       '<a href="' + qs({ m: nextM, d: nextM + '-01' }) + '" class="cal-nav ds-iconbtn" id="cal-next" aria-label="Mês seguinte" data-replace="1"><span class="material-icons" aria-hidden="true">chevron_right</span></a></div>' +
       grid + legend +
+      '<p class="ds-help ds-month__note" id="cal-note">Dias sem marcas não têm registos na app. Isso não quer dizer que não tomaste.</p>' +
       (sel !== td || ym !== td.slice(0, 7) ? '<a href="' + qs({ d: td, m: td.slice(0, 7) }) + '" class="ds-link ds-month__today cal-nav" id="cal-today">Voltar a hoje</a>' : '') +
       '</section>' +
       '<section class="ds-section ds-day" aria-live="polite" aria-labelledby="cal-day-title"><h2 class="ds-h2" id="cal-day-title">' + esc(longDate(sel)) + (sel === td ? ' <span class="ds-badge ds-badge--brand">Hoje</span>' : '') + '</h2>' + dayList + pendHtml + '</section>' +
@@ -613,12 +614,13 @@ var V2UI = (function () {
     };
     var html = days.slice(0, shown).map(function (d) {
       var list = groups[d].slice().sort(function (x, y) { var a1 = timeOf(x), b1 = timeOf(y); return a1 < b1 ? -1 : a1 > b1 ? 1 : 0; });
-      return '<section class="ds-histday" data-day="' + esc(d) + '" aria-labelledby="hd-' + esc(d) + '"><div class="ds-section__head"><h2 class="ds-h3" id="hd-' + esc(d) + '">' + esc(title(d)) + '</h2><span class="ds-section__meta">' + list.length + (list.length === 1 ? ' registo' : ' registos') + '</span></div>' +
+      return '<section class="ds-histday" data-day="' + esc(d) + '" aria-labelledby="hd-' + esc(d) + '"><div class="ds-section__head"><h2 class="ds-h3" id="hd-' + esc(d) + '" tabindex="-1">' + esc(title(d)) + '</h2><span class="ds-section__meta">' + list.length + (list.length === 1 ? ' registo' : ' registos') + '</span></div>' +
         '<ul class="ds-timeline">' + list.map(function (r) { return recordItem(r, 'history-row'); }).join('') + '</ul></section>';
     }).join('');
-    if (days.length > shown) html += '<a href="' + esc(histHash({ med: medId, estado: estado, dias: String(shown + HIST_PAGE) })) + '" class="ds-btn ds-btn--secondary ds-btn--block" id="history-more" data-replace="1">Mostrar dias anteriores</a>';
+    // Depois de mostrar mais, o foco vai para o primeiro dia novo (quem usa teclado continua a leitura daí).
+    if (days.length > shown) html += '<a href="' + esc(histHash({ med: medId, estado: estado, dias: String(shown + HIST_PAGE) })) + '" class="ds-btn ds-btn--secondary ds-btn--block" id="history-more" data-replace="1" data-focus="hd-' + esc(days[shown]) + '">Mostrar dias anteriores</a>';
     var meds = s.medications;
-    var medSel = '<div class="ds-filterrow"><label for="history-filter" class="ds-filterrow__label">Medicamento</label><select id="history-filter" class="ds-select"><option value="">Todos os medicamentos</option>' +
+    var medSel = '<div class="ds-filterrow"><label for="history-filter" class="ds-filterrow__label">Medicamento</label><select id="history-filter" class="ds-select"><option value="">Todos</option>' +
       meds.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === medId ? ' selected' : '') + '>' + esc(m.name) + (m.removedAt ? ' (removido)' : '') + '</option>'; }).join('') + '</select></div>';
     var chips = '<nav class="ds-chips" id="history-chips" aria-label="Filtrar por estado">' + HIST_FILTERS.map(function (f) {
       return '<a href="' + esc(histHash({ med: medId, estado: f[0] })) + '" class="ds-chip" id="history-chip-' + (f[0] || 'todos') + '" data-replace="1" data-estado="' + (f[0] || 'todos') + '"' + (estado === f[0] ? ' aria-current="true"' : '') + '>' + f[1] + '</a>';

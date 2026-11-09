@@ -2398,7 +2398,7 @@ function init() {
     if (calLink) { e.preventDefault(); if (calLink.id) restoreFocus = { id: calLink.id, caret: 0 }; if (typeof DMNav !== 'undefined') DMNav.replace(calLink.getAttribute('href')); else location.hash = calLink.getAttribute('href'); return; }
     // Filtros rápidos do Armário: mudam o filtro sem criar entradas no histórico (como o seletor).
     var replaceLink = e.target.closest('.ds-page a[data-replace]');
-    if (replaceLink) { e.preventDefault(); if (replaceLink.id) restoreFocus = { id: replaceLink.id, caret: 0 }; if (typeof DMNav !== 'undefined') DMNav.replace(replaceLink.getAttribute('href')); else location.hash = replaceLink.getAttribute('href'); return; }
+    if (replaceLink) { e.preventDefault(); if (replaceLink.dataset.focus || replaceLink.id) restoreFocus = { id: replaceLink.dataset.focus || replaceLink.id, caret: 0 }; if (typeof DMNav !== 'undefined') DMNav.replace(replaceLink.getAttribute('href')); else location.hash = replaceLink.getAttribute('href'); return; }
     var backBtn = e.target.closest('.back-btn');
     if (backBtn) { e.preventDefault(); if (typeof DMNav !== 'undefined') DMNav.back(backBtn.dataset.back || '#home'); else location.hash = backBtn.dataset.back || '#home'; return; }
     var act = e.target.closest('[data-action]');

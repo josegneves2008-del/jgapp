@@ -114,7 +114,7 @@
 }
 
 /* ---------- Página redesenhada ---------- */
-body.ds-screen, body.ds-screen.bg-white { background: var(--ds-bg) !important; }
+body.ds-screen, body.ds-screen.bg-white { background: var(--ds-bg) !important; margin: 0; } /* sem depender do reset do Tailwind (CDN) */
 body.ds-screen #app, body.ds-screen .app-main { background: transparent !important; }
 .ds-page, .ds-page *, .ds-page *::before, .ds-page *::after { box-sizing: border-box; }
 .ds-input, .ds-select { box-sizing: border-box; }
@@ -544,9 +544,9 @@ html:has(body.ds-screen.dark) { background: #121016; }
 .ds-page .cal-nav.ds-iconbtn { background: var(--ds-surface-2); color: var(--ds-text); }
 .ds-page .cal-nav.ds-iconbtn:hover { background: var(--ds-surface-3); }
 .ds-month__title { margin: 0; font-size: var(--ds-fs-xl); font-weight: 800; letter-spacing: -0.015em; color: var(--ds-text); }
-.ds-page .cal-grid { width: 100%; border-collapse: separate; border-spacing: 2px 4px; table-layout: fixed; }
+.ds-page .cal-grid { width: 100%; border-collapse: separate; border-spacing: 0 4px; table-layout: fixed; }
 .ds-page .cal-grid th { font-size: var(--ds-fs-xs); font-weight: 700; color: var(--ds-text-2); padding: 0 0 4px; }
-.ds-page .cal-day { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-height: 52px; padding: 4px 0; border-radius: 12px; border: 0; background: transparent; color: var(--ds-text); text-decoration: none; }
+.ds-page .cal-day { box-sizing: border-box; width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-height: 52px; padding: 4px 0; border-radius: 12px; border: 0; background: transparent; color: var(--ds-text); text-decoration: none; }
 .ds-page .cal-day:hover { background: var(--ds-surface-2); }
 .ds-page .cal-day__n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: var(--ds-fs-sm); font-weight: 700; line-height: 1; }
 .ds-page .cal-cell--out .cal-day { opacity: 1; }
@@ -596,3 +596,15 @@ html:has(body.ds-screen.dark) { background: #121016; }
 .ds-timeline .ds-rec:not(:last-child)::after { content: ""; position: absolute; left: calc(14px + 3.3rem + 10px + 5px); top: 24px; bottom: -14px; width: 2px; background: var(--ds-border); z-index: 1; }
 .ds-timeline .ds-rec__mark { position: relative; z-index: 2; }
 .ds-historico .ds-chips { margin-top: var(--ds-s1); }
+
+/* Calendário em ecrãs estreitos (< 360 px): o cartão do mês ocupa quase toda a largura (4 px de margem)
+   e a grelha deixa de ter margem interior, para cada dia ter pelo menos 44 × 44 px sem sobreposição. */
+@media (max-width: 359px) {
+  .ds-page .ds-month { margin-inline: calc(-1 * var(--ds-s4) + 4px); padding-inline: 0; }
+  .ds-page .ds-month__head { padding: 0 var(--ds-s3); }
+  .ds-page .ds-legend { margin: 0 var(--ds-s3); padding-inline: 0; }
+  .ds-page .ds-month__today { margin-left: var(--ds-s3); }
+}
+.ds-month__note { margin: 0; padding: 0 var(--ds-s2); }
+@media (max-width: 359px) { .ds-page .ds-month__note { padding: 0 var(--ds-s3); } }
+.ds-histday h2:focus-visible { outline-offset: 4px; border-radius: 6px; }

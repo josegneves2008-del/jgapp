@@ -122,6 +122,7 @@ async function main() {
     chk('usa o design system: título "Calendário" e mês "Novembro 2026"', await p.evaluate(() => document.body.classList.contains('ds-screen') && document.querySelector('.ds-calendario .ds-greeting').textContent === 'Calendário') && (await p.textContent('#cal-title')).trim() === 'Novembro 2026');
     chk('marcas com forma própria: 5/11 tomada e não tomada, 2/11 importada, hoje sem registo, 4/11 nada', (await cell(p, '2026-11-05')) === 'taken,not_taken' && (await cell(p, '2026-11-02')) === 'legacy_unverified' && (await cell(p, '2026-11-06')) === 'taken,pending' && (await cell(p, '2026-11-04')) === '');
     chk('as formas são diferentes (não só a cor)', await p.evaluate(() => { const f = (k) => { const e = document.querySelector('.ds-legend .ds-mark--' + k); const c = getComputedStyle(e); return c.width + c.height + c.borderRadius + c.boxShadow.slice(0, 5); }; return new Set(['taken', 'not_taken', 'legacy_unverified', 'pending'].map(f)).size === 4; }));
+    chk('nota sempre visível no mês: dias sem marcas não querem dizer "não tomou"', /Dias sem marcas não têm registos na app\. Isso não quer dizer que não tomaste\./.test(await p.textContent('#cal-note')));
     chk('legenda com texto para cada marca', JSON.stringify(await p.$$eval('.ds-legend li', (e) => e.map((x) => x.textContent))) === JSON.stringify(['Tomada', 'Não tomada', 'Importada (não confirmada)', 'Sem registo (só hoje)']));
     chk('cada dia tem descrição completa para leitores de ecrã', /5 de novembro: 1 tomada\(s\), 1 não tomada\(s\)/.test(await p.getAttribute('.cal-day[data-date="2026-11-05"]', 'aria-label')) && /\(hoje\)/.test(await p.getAttribute('.cal-day[data-date="2026-11-06"]', 'aria-label')));
     chk('hoje: dia escolhido, com "Hoje" e as tomas ainda sem registo', (await p.getAttribute('.cal-day[data-date="2026-11-06"]', 'aria-current')) === 'date' && /Hoje/.test(await p.textContent('#cal-day-title')) && (await p.locator('#cal-day-pending li').count()) === 2);
@@ -205,8 +206,10 @@ async function main() {
     const sorted = (arr) => arr.every((x, i) => i === 0 || arr[i - 1] > x || x === 'sem-data');
     chk('muitos registos (' + n + '): mostra 30 dias de cada vez, por ordem', d1.length === 30 && sorted(d1) && d1[0] === '2026-11-05' && (await p.locator('#history-more').count()) === 1, d1.slice(0, 3));
     chk('muitos registos: cada dia com os registos por hora (o importado de 2/11 no meio)', await p.$$eval('.ds-histday', (e) => e.every((x) => { const t = [...x.querySelectorAll('.ds-rec__time')].map((y) => y.firstChild.textContent); return x.dataset.day === '2026-11-02' ? t.join() === '08:00,08:05,20:00' : t.join() === '08:00,20:00'; })));
+    const firstNew = '2026-10-06';
     await p.click('#history-more'); await p.waitForTimeout(300);
     d1 = await days();
+    chk('"Mostrar dias anteriores": o foco passa para o primeiro dia novo', (await p.evaluate(() => document.activeElement.id)) === 'hd-' + firstNew && d1[30] === firstNew, [await p.evaluate(() => document.activeElement.id), d1[30]]);
     chk('"Mostrar dias anteriores": mais 30 dias, sem repetir nem desordenar', d1.length === 60 && new Set(d1).size === 60 && sorted(d1) && (await p.locator('#history-more').count()) === 0 && (await p.locator('.ds-histday[data-day="2026-11-02"] .history-row').count()) === 3);
     chk('contagem total correta', /^\d+ registos$/.test((await p.textContent('#history-count')).trim()) && parseInt(await p.textContent('#history-count'), 10) === n + 1);
     await ctx.close();
@@ -262,20 +265,44 @@ async function main() {
           const last = all[all.length - 1]; const lastBottom = last ? last.getBoundingClientRect().bottom : 0;
           const wide = [...document.querySelectorAll('.ds-page *')].filter((e) => e.getBoundingClientRect().right > vw + 0.5).map((e) => e.className);
           const small = [...document.querySelectorAll('.ds-page a, .ds-page button, .ds-page select')].filter((e) => e.offsetParent).map((e) => ({ c: e.className || e.id, day: e.classList.contains('cal-day'), b: e.getBoundingClientRect() }))
-            // dias do calendário: 7 colunas não cabem com 44 px de largura a 320 px; exige-se 44 px de altura e ≥ 38 px de largura
-            .filter((x) => x.b.height < 43.5 || x.b.width < (x.day ? 37.5 : 43.5)).map((x) => x.c);
-          return { overflow: sw > vw, wide, hidden: lastBottom > nav.top + 1, small };
+            .filter((x) => x.b.height < 43.5 || x.b.width < 43.5).map((x) => x.c);
+          // dias do calendário: nenhum se sobrepõe ao vizinho nem sai da sua célula
+          const dayRects = [...document.querySelectorAll('#cal-grid a.cal-day')].map((a) => ({ a: a.getBoundingClientRect(), td: a.closest('td').getBoundingClientRect(), d: a.dataset.date }));
+          const outOfCell = dayRects.filter((x) => x.a.left < x.td.left - 0.5 || x.a.right > x.td.right + 0.5).map((x) => x.d);
+          return { overflow: sw > vw, wide, hidden: lastBottom > nav.top + 1, small, outOfCell };
         });
-        if (r.overflow || r.wide.length || r.hidden || r.small.length) bad.push(h + ' ' + JSON.stringify(r));
+        if (r.overflow || r.wide.length || r.hidden || r.small.length || r.outOfCell.length) bad.push(h + ' ' + JSON.stringify(r));
         await p.evaluate(() => window.scrollTo(0, 0));
         const all = await p.evaluate((src) => eval(src)(), CONTRAST);
         if (all.length < 15) low.push(h + ': só ' + all.length + ' textos medidos');
         all.filter((x) => x.ratio < x.need).forEach((x) => low.push(h + ' "' + x.text + '" ' + x.ratio));
       }
-      chk(label + ', ' + theme + ': calendário e histórico sem scroll horizontal, nada tapado, áreas de toque adequadas', bad.length === 0, bad);
+      chk(label + ', ' + theme + ': calendário e histórico sem scroll horizontal, nada tapado, todas as áreas de toque ≥ 44 × 44 px (incluindo os dias) e sem sobreposição', bad.length === 0, bad);
       chk(label + ', ' + theme + ': contraste WCAG AA em todo o texto', low.length === 0, low.slice(0, 10));
-      if (label === 'desktop' || label === 'iPhone SE') chk(label + ', ' + theme + ': dias do calendário com pelo menos 44 × 44 px', await p.evaluate(() => { location.hash = '#calendario'; return true; }) && await p.waitForTimeout(250).then(() => p.$$eval('.cal-day', (e) => e.every((x) => { const b = x.getBoundingClientRect(); return b.width >= 43.5 && b.height >= 43.5; }))));
+      if (false) chk(label + ', ' + theme + ': dias do calendário com pelo menos 44 × 44 px', await p.evaluate(() => { location.hash = '#calendario'; return true; }) && await p.waitForTimeout(250).then(() => p.$$eval('.cal-day', (e) => e.every((x) => { const b = x.getBoundingClientRect(); return b.width >= 43.5 && b.height >= 43.5; }))));
     }
+    await ctx.close();
+  }
+  for (const w of [320, 340, 360]) {
+    // ecrãs estreitos: cada dia com pelo menos 44 × 44 px, sem sobreposição, números legíveis e legenda visível
+    const ctx = await clockCtx(CAL_NOW, { viewport: { width: w, height: 700 } }); const p = await v2Install(ctx); await seedRecords(p);
+    await go(p, '#calendario?m=2026-11&d=2026-11-05');
+    const m = await p.evaluate(() => {
+      const days = [...document.querySelectorAll('#cal-grid a.cal-day')];
+      const r = days.map((a) => a.getBoundingClientRect());
+      let overlap = 0;
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const a = r[i], b = r[j]; if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) overlap++; }
+      const grid = document.getElementById('cal-grid').getBoundingClientRect();
+      const lg = document.querySelector('.ds-legend').getBoundingClientRect();
+      return { minW: Math.min(...r.map((x) => x.width)), minH: Math.min(...r.map((x) => x.height)), overlap, inside: r.every((x) => x.left >= grid.left - 0.5 && x.right <= grid.right + 0.5),
+        num: parseFloat(getComputedStyle(document.querySelector('.cal-day__n')).fontSize), legend: lg.width > 0 && lg.right <= document.documentElement.clientWidth, sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        note: /não quer dizer que não tomaste/.test(document.getElementById('cal-note').textContent) && document.getElementById('cal-note').offsetParent !== null };
+    });
+    chk(w + ' px: dias com ≥ 44 × 44 px (' + m.minW.toFixed(1) + ' × ' + m.minH.toFixed(1) + '), sem sobreposição e dentro da grelha', m.minW >= 44 && m.minH >= 44 && m.overlap === 0 && m.inside, m);
+    chk(w + ' px: números a 14 px, legenda e nota visíveis, sem scroll horizontal', m.num >= 14 && m.legend && m.note && m.sw, m);
+    const sun = await p.$eval('.cal-day[data-date="2026-11-08"]', (e) => { const b = e.getBoundingClientRect(); return [b.left + 3, b.top + b.height / 2]; });
+    await p.mouse.click(sun[0], sun[1]); await p.waitForTimeout(300);
+    chk(w + ' px: tocar na borda de um dia escolhe esse dia (não o vizinho)', (await p.getAttribute('.cal-day[data-date="2026-11-08"]', 'aria-current')) === 'date');
     await ctx.close();
   }
   {

@@ -211,6 +211,30 @@ As duas páginas continuam só de leitura: abrir, navegar e filtrar não altera 
 No teste da fase 1, `#calendario` e `#medicacao-historico` saíram da lista "páginas ainda não redesenhadas".
 
 ## Limitações
-- A 320 px os dias do calendário têm 44 px de altura e cerca de 39 px de largura: sete colunas não cabem com 44 px de largura. A partir de 375 px (iPhone SE) têm pelo menos 44 × 44 px.
 - No Histórico, a barra inferior marca o separador "Armário", porque a página pertence à secção Medicação (como antes).
 - O histórico e o calendário da versão 1 mantêm o aspeto antigo até à atualização para a versão 2.
+
+## Revisão final da fase 3
+
+**Dias do calendário a 320 px.** A causa não era só a largura. Uma regra antiga e global (`a { min-width: 48px }` em `custom.css`) obrigava cada dia a ter 48 px, mas a 320 px cada coluna só tinha cerca de 39 px. Os dias saíam da célula e sobrepunham-se ao vizinho, por isso a área que se tocava sem ambiguidade era de cerca de 39 px.
+
+Solução, só no calendário:
+- cada dia ocupa exatamente a sua célula (`width: 100%`, `min-width: 0`);
+- a grelha deixa de ter espaço entre colunas (a separação vem do círculo do número);
+- abaixo de 360 px, o cartão do mês ocupa quase toda a largura (4 px de margem de cada lado), sem margem interior na grelha. O título, as setas, a legenda e a nota continuam com a margem normal.
+
+Resultado: 44,3 × 54 px a 320 e a 360 px, 47,1 px a 340 px e 46,4 px a 375 px, sem sobreposição e sem scroll horizontal. Os números continuam a 14 px.
+
+**Margem do `body`.** As páginas novas passaram a pôr `margin: 0` no `body`. Sem o Tailwind (por exemplo sem rede) ficava a margem de 8 px do browser, que tirava 16 px de largura. Com o Tailwind carregado não muda nada.
+
+**Outras melhorias:**
+- nota permanente no cartão do mês: "Dias sem marcas não têm registos na app. Isso não quer dizer que não tomaste.";
+- depois de "Mostrar dias anteriores", o foco passa para o primeiro dia novo;
+- no filtro do Histórico, a opção "Todos os medicamentos" passou a "Todos", porque a 320 px ficava cortada (é o mesmo texto do Calendário).
+
+**Testes:**
+- todas as áreas de toque do calendário e do histórico têm de ter pelo menos 44 × 44 px em todos os tamanhos, sem a exceção que havia para os dias;
+- nenhum dia sai da sua célula;
+- a 320, 340 e 360 px: sem sobreposição, números a 14 px, legenda e nota visíveis, e tocar na borda de um dia escolhe esse dia;
+- a nota está sempre visível;
+- o foco passa para o primeiro dia novo depois de "Mostrar dias anteriores".
