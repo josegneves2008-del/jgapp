@@ -143,13 +143,22 @@ async function main() {
     chk('linha do dia: posição pela hora (08:00 = 33,3 %, 13:00 = 54,2 %) e "agora" às 09:30 (39,6 %)', await p.evaluate(() => {
       const left = (sel) => document.querySelector(sel).style.left;
       return left('[data-line-slot="r1|2026-11-06|08:00"]') === '33.3%' && left('[data-line-slot="r2|2026-11-06|13:00"]') === '54.2%' && left('.ds-dayline__now') === '39.6%'; }));
+    chk('resumo: frase factual separa o que falta registar do que ainda está previsto', (await p.textContent('#day-status')).trim() === '1 toma por registar. 2 tomas previstas para mais logo.', await p.textContent('#day-status'));
+    chk('resumo: contagens em "Até agora" (tomadas, não tomadas, por registar) e "Mais logo" (adiadas, previstas)', await p.evaluate(() => {
+      const g = (sel) => [...document.querySelectorAll(sel + ' [data-count]')].map((e) => e.dataset.count).join(',');
+      return g('.ds-counts__group--now') === 'taken,not_taken,due' && g('.ds-counts__group--later') === 'snoozed,upcoming' && document.querySelector('.ds-counts__group--now .ds-counts__title').textContent === 'Até agora' && document.querySelector('.ds-counts__group--later .ds-counts__title').textContent === 'Mais logo'; }));
+    chk('barra: segmentos tomadas, não tomadas, por registar e "mais logo" (riscado, não é falta) somam 100 %', await p.evaluate(() => {
+      const w = (c) => parseFloat(document.querySelector('.ds-progress .' + c).style.width);
+      const later = getComputedStyle(document.querySelector('.ds-progress__later')).backgroundImage;
+      return w('progress-bar__taken') === 0 && w('ds-progress__due') === 33.3 && w('ds-progress__later') === 66.7 && /repeating-linear-gradient/.test(later); }));
+    chk('linha do dia: antes de "agora" linha cheia, depois tracejada, com a etiqueta "Agora"', await p.evaluate(() => document.querySelector('.ds-dayline__past').style.width === '39.6%' && document.querySelector('.ds-dayline__future').style.left === '39.6%' && /repeating-linear-gradient/.test(getComputedStyle(document.querySelector('.ds-dayline__future')).backgroundImage) && document.querySelector('.ds-dayline__nowlabel').textContent === 'Agora'));
     chk('linha do dia: descrição para leitores de ecrã', /08:00 por registar, 13:00 prevista, 20:00 prevista/.test(await p.getAttribute('#day-line', 'aria-label')));
     await p.click('[data-slot-row="r1|2026-11-06|08:00"] [data-action="dose-taken"]'); await p.waitForTimeout(300);
     chk('"Tomei" atualiza o cartão, o resumo e a linha do dia', (await p.textContent('#progress-today')).trim() === '1 de 3 tomas registadas' && await p.evaluate(() => document.querySelector('[data-line-slot="r1|2026-11-06|08:00"]').dataset.state === 'taken') && JSON.stringify(await lineStates(p)) === JSON.stringify(await slotStates(p)));
     chk('estado da toma visível em cada cartão (Tomada / Prevista)', /Tomada/.test(await p.textContent('[data-slot-row="r1|2026-11-06|08:00"] .slot-status')) && /Prevista/.test(await p.textContent('[data-slot-row="r2|2026-11-06|13:00"] .slot-status')));
     chk('botões da toma por esta ordem: Tomei, Não tomei, Adiar, motivo', await p.evaluate(() => [...document.querySelectorAll('[data-slot-row="r2|2026-11-06|13:00"] .slot-actions > *')].map((e) => e.dataset.action || e.className).join(',') === 'dose-taken,dose-not-taken,dose-snooze,slot-reason'));
     await p.click('[data-slot-row="r2|2026-11-06|13:00"] [data-action="dose-snooze"]'); await p.waitForTimeout(300);
-    chk('"Adiar" mostra a toma como adiada na linha do dia', await p.evaluate(() => document.querySelector('[data-line-slot="r2|2026-11-06|13:00"]').dataset.state === 'adiada'));
+    chk('"Adiar" mostra a toma como adiada na linha do dia e no resumo ("mais logo", não falta)', await p.evaluate(() => document.querySelector('[data-line-slot="r2|2026-11-06|13:00"]').dataset.state === 'adiada') && (await p.textContent('#day-status')).trim() === 'Nada por registar até agora. 2 tomas previstas para mais logo (1 adiada).', await p.textContent('#day-status'));
     await p.selectOption('[data-slot-row="r2|2026-11-06|13:00"] .slot-reason', 'esqueci');
     await p.click('[data-slot-row="r2|2026-11-06|13:00"] [data-action="dose-not-taken"]'); await p.waitForTimeout(300);
     chk('"Não tomei" com motivo: registado e mostrado (neutro, sem culpa)', await p.evaluate(() => { const r = DMStore.getV2().doseRecords.find((x) => x.reminderId === 'r2' && x.scheduledTime === '13:00'); return r && r.status === 'not_taken' && r.notTakenReason === 'esqueci'; }) && /Não tomada/.test(await p.textContent('[data-slot-row="r2|2026-11-06|13:00"]')));
@@ -204,9 +213,13 @@ async function main() {
     await go(p, '#medicacao');
     await p.click('a[href="#medicacao-armario"]'); await p.waitForTimeout(250);
     chk('título grande e contagem', (await p.textContent('.ds-armario .ds-greeting')).trim() === 'Armário' && (await p.textContent('#armario-count')).trim() === '3 medicamentos');
-    chk('biblioteca: cartões em grelha (2 colunas a 390 px)', await p.evaluate(() => getComputedStyle(document.querySelector('.ds-library')).gridTemplateColumns.split(' ').length === 2));
+    chk('telemóvel (390 px): cartões numa coluna, fotografia à esquerda', await p.evaluate(() => getComputedStyle(document.querySelector('.ds-library')).gridTemplateColumns.split(' ').length === 1 && getComputedStyle(document.querySelector('.med-card__main')).flexDirection === 'row'));
+    chk('ações com o nome visível: Editar, Stock e Remover', await p.evaluate(() => [...document.querySelectorAll('[data-med-card="m1"] .med-card__act-l')].map((e) => e.getBoundingClientRect().width > 20 ? e.textContent : '').join(',') === 'Editar,Stock,Remover'));
     chk('cartão: fotografia, nome, dosagem, stock, validade e estado', await p.evaluate(() => { const c = document.querySelector('[data-med-card="m1"]'); return !!c.querySelector('img.med-card__thumb') && c.querySelector('.med-card__name').textContent === 'DEMO Alfa' && c.querySelector('.med-card__dose').textContent === '500 mg' && /10 comprimidos/.test(c.querySelector('.med-card__stock').textContent) && /Validade: /.test(c.textContent) && c.querySelector('.med-card__state').textContent === 'Ativo'; }));
-    chk('sem fotografia: monograma com as iniciais (DB) e cor sempre igual para o mesmo nome', await p.evaluate(() => { const t = document.querySelector('[data-med-card="m2"] .med-card__thumb--empty'); return t.textContent === 'DB' && /med-art--[1-5]/.test(t.className) && t.getAttribute('aria-hidden') === 'true'; }) && await p.evaluate(() => monogramTone('DEMO Beta') === monogramTone('DEMO Beta') && monogram('paracetamol 500 mg') === 'P'));
+    chk('sem fotografia: marcador neutro com ícone discreto (sem imagem inventada) e igual em todos os cartões', await p.evaluate(() => {
+      const t = [...document.querySelectorAll('.med-card__thumb--empty')];
+      return t.length === 2 && t.every((e) => e.tagName === 'SPAN' && e.getAttribute('aria-hidden') === 'true' && e.querySelector('.material-icons').textContent === 'medication' && !e.querySelector('img'))
+        && getComputedStyle(t[0]).backgroundImage === getComputedStyle(t[1]).backgroundImage && /linear-gradient/.test(getComputedStyle(t[0]).backgroundImage); }));
     chk('inativo: etiqueta "Inativo"', (await p.textContent('[data-med-card="m3"] .med-card__state')) === 'Inativo');
     chk('alertas no cartão: stock baixo e expira em breve (m2), expirado (m3)', /Stock baixo/.test(await p.textContent('[data-med-card="m2"] .med-card__badges')) && /Expira em breve/.test(await p.textContent('[data-med-card="m2"] .med-card__badges')) && /Expirado/.test(await p.textContent('[data-med-card="m3"] .med-card__badges')));
     chk('ações com nome acessível (Editar, Stock, Remover + nome do medicamento)', await p.evaluate(() => ['Editar DEMO Alfa', 'Stock de DEMO Alfa', 'Remover DEMO Alfa'].every((l) => document.querySelector('[data-med-card="m1"] [aria-label="' + l + '"]'))));
@@ -266,24 +279,30 @@ async function main() {
           const nav = document.getElementById('bottom-nav').getBoundingClientRect();
           const all = [...document.querySelectorAll('#app main *')].filter((e) => e.getBoundingClientRect().height > 0);
           const last = all[all.length - 1]; const lastBottom = last ? last.getBoundingClientRect().bottom : 0;
-          const wide = [...document.querySelectorAll('.ds-page *')].filter((e) => !e.closest('.ds-chips') && e.getBoundingClientRect().right > vw + 0.5).map((e) => e.className);
+          const wide = [...document.querySelectorAll('.ds-page *')].filter((e) => e.getBoundingClientRect().right > vw + 0.5).map((e) => e.className);
           const small = [...document.querySelectorAll('.ds-page a, .ds-page button, .ds-page select, .ds-page input, .ds-page [role="link"]')]
             .filter((e) => e.offsetParent).map((e) => ({ c: e.className || e.id, b: e.getBoundingClientRect() })).filter((x) => x.b.height < 43.5 || x.b.width < 43.5).map((x) => x.c);
-          return { overflow: sw > vw, wide, hidden: lastBottom > nav.top + 1, small };
+          const chips = document.getElementById('armario-chips'); const chipsHidden = chips ? [...chips.children].filter((c) => { const b = c.getBoundingClientRect(), k = chips.getBoundingClientRect(); return b.left < k.left - 0.5 || b.right > k.right + 0.5; }).map((c) => c.textContent) : [];
+          const labels = [...document.querySelectorAll('.med-card__act-l')].filter((e) => e.getBoundingClientRect().width < 20).length;
+          return { overflow: sw > vw, wide, hidden: lastBottom > nav.top + 1, small, chipsHidden, labels };
         });
-        if (r.overflow || r.wide.length || r.hidden || r.small.length) bad.push(h + ' ' + JSON.stringify(r));
+        if (r.overflow || r.wide.length || r.hidden || r.small.length || r.chipsHidden.length || r.labels) bad.push(h + ' ' + JSON.stringify(r));
         await p.evaluate(() => window.scrollTo(0, 0));
         const all = await p.evaluate((src) => eval(src)(), CONTRAST);
         if (all.length < 20) low.push(h + ': só ' + all.length + ' textos medidos');
         all.filter((x) => x.ratio < x.need).forEach((x) => low.push(h + ' "' + x.text + '" ' + x.ratio));
       }
-      chk(label + ', ' + theme + ': sem scroll horizontal, nada tapado pela barra, alvos de toque ≥ 44 × 44 px', bad.length === 0, bad);
+      chk(label + ', ' + theme + ': sem scroll horizontal, nada tapado pela barra, alvos de toque ≥ 44 × 44 px, todos os filtros visíveis, ações com nome', bad.length === 0, bad);
       chk(label + ', ' + theme + ': todo o texto da Home e do Armário com contraste WCAG AA', low.length === 0, low.slice(0, 10));
       if (SHOTS) for (const h of ['#home', '#medicacao-armario']) { await go(p, h); await shot(p, 'sprint4-' + h.slice(1) + '-' + label.replace(/\W+/g, '') + '-' + theme); }
     }
+    if (label === 'desktop') {
+      await go(p, '#medicacao-armario');
+      chk('desktop: biblioteca em duas colunas, ações com ícone e nome', await p.evaluate(() => getComputedStyle(document.querySelector('.ds-library')).gridTemplateColumns.split(' ').length === 2 && [...document.querySelectorAll('.med-card__act-l')].every((e) => e.getBoundingClientRect().width > 20)));
+    }
     if (label === '320 px') {
       await go(p, '#medicacao-armario');
-      chk('320 px: biblioteca numa coluna, com o nome das ações visível', await p.evaluate(() => getComputedStyle(document.querySelector('.ds-library')).gridTemplateColumns.split(' ').length === 1 && document.querySelector('.med-card__act-l').getBoundingClientRect().width > 20));
+      chk('320 px: os 5 filtros rápidos passam para várias linhas (nenhum escondido)', await p.evaluate(() => { const k = document.getElementById('armario-chips'); const tops = new Set([...k.children].map((c) => Math.round(c.getBoundingClientRect().top))); return k.children.length === 5 && tops.size >= 2 && k.scrollWidth <= k.clientWidth; }));
       await go(p, '#home');
       const broken = await p.evaluate(() => [...document.querySelectorAll('.day-chip__l')].filter((e) => {
         const cs = getComputedStyle(e); const c = document.createElement('canvas').getContext('2d'); c.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;

@@ -716,9 +716,8 @@ function viewMedicacaoArmario(params) {
     const stock = stockInfoFor(m, v2st);
     const isLow = lowFn(m);
     const img = DailyMedImages.safeImageSrc(m.imageUri);
-    // Sem fotografia: monograma com as iniciais do nome (cor derivada do nome, só decorativa).
     const thumb = img ? '<img src="' + escapeHtml(img) + '" alt="" class="med-card__thumb" />'
-      : '<span class="med-card__thumb med-card__thumb--empty med-art--' + monogramTone(m.name) + '" aria-hidden="true">' + escapeHtml(monogram(m.name)) + '</span>';
+      : '<span class="med-card__thumb med-card__thumb--empty" aria-hidden="true"><span class="material-icons">medication</span></span>'; // sem fotografia: marcador neutro (nunca uma imagem inventada)
     const flags = [
       validity.type === 'expired' ? '<span class="ds-badge ds-badge--danger">Expirado</span>' : '',
       validity.type === 'soon' ? '<span class="ds-badge ds-badge--warn">Expira em breve</span>' : '',
@@ -794,20 +793,6 @@ function viewMedicacaoArmario(params) {
     '</div>' +
     banner + gridOrEmpty +
     '</main></div>';
-}
-
-/** Iniciais para o cartão sem fotografia ("Paracetamol Ratiopharm" → "PR"). */
-function monogram(name) {
-  var w = String(name || '').trim().split(/\s+/).filter(function (x) { return /[\p{L}\p{N}]/u.test(x); });
-  if (!w.length) return '?';
-  var first = function (x) { return (x.match(/[\p{L}\p{N}]/u) || [''])[0].toUpperCase(); };
-  return w.length > 1 && !/^\d/.test(w[1]) ? first(w[0]) + first(w[1]) : first(w[0]);
-}
-/** Tom do monograma (1–5) derivado do nome, para que cada medicamento tenha sempre a mesma cor. */
-function monogramTone(name) {
-  var h = 0, t = normText(name);
-  for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
-  return (h % 5) + 1;
 }
 
 function viewMedicacaoAdicionar(params) {

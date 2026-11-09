@@ -156,8 +156,7 @@ body.ds-screen #app, body.ds-screen .app-main { background: transparent !importa
 .ds-btn .material-icons { font-size: 20px; }
 
 /* Chips de filtro e badges */
-.ds-chips { display: flex; gap: var(--ds-s2); overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-.ds-chips::-webkit-scrollbar { display: none; }
+.ds-chips { display: flex; flex-wrap: wrap; gap: var(--ds-s2); } /* em várias linhas: todos os filtros visíveis, sem deslizar */
 .ds-chip { flex: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: var(--ds-r-pill); background: var(--ds-surface-2); color: var(--ds-text); font: 700 var(--ds-fs-sm)/1 var(--ds-font); text-decoration: none; border: 0; white-space: nowrap; }
 .ds-chip[aria-current="true"] { background: var(--ds-text); color: var(--ds-bg); }
 .ds-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: var(--ds-r-pill); font: 700 var(--ds-fs-xs)/1.4 var(--ds-font); background: var(--ds-surface-2); color: var(--ds-text-2); white-space: nowrap; }
@@ -194,6 +193,9 @@ body.ds-screen #app, body.ds-screen .app-main { background: transparent !importa
 .ds-progress > span { display: block; height: 100%; transition: width 400ms var(--ds-ease); }
 .ds-progress__ok { background: var(--ds-ok); }
 .ds-progress__not { background: var(--ds-cinza-ponto); }
+.ds-progress__due { background: var(--ds-warn); }
+/* Mais logo: lavanda às riscas — ainda não aconteceu, não é falta */
+.ds-progress__later { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ds-brand) 38%, transparent) 0 4px, color-mix(in srgb, var(--ds-brand) 14%, transparent) 4px 8px); }
 
 /* ---------- Ligação de secção ---------- */
 .ds-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; font: 700 var(--ds-fs-sm)/1 var(--ds-font); color: var(--ds-brand-strong); text-decoration: none; border-radius: 10px; }
@@ -214,6 +216,12 @@ body.ds-screen #app, body.ds-screen .app-main { background: transparent !importa
 .ds-dayline__track { position: relative; height: 30px; }
 .ds-dayline__track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; transform: translateY(-50%); border-radius: 999px; background: color-mix(in srgb, var(--ds-hero-text) 13%, transparent); }
 .ds-dayline__past { position: absolute; left: 0; top: 50%; height: 4px; transform: translateY(-50%); border-radius: 999px; background: color-mix(in srgb, var(--ds-brand) 55%, transparent); }
+.ds-dayline__track::before { opacity: 0; } /* o resto do dia é desenhado como tracejado */
+.ds-dayline__future { position: absolute; right: 0; top: 50%; height: 3px; transform: translateY(-50%); background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ds-brand) 45%, transparent) 0 6px, transparent 6px 11px); }
+.ds-dayline__top { position: relative; height: 18px; }
+.ds-dayline__nowlabel { position: absolute; bottom: 0; transform: translateX(-50%); font-size: var(--ds-fs-xs); font-weight: 800; color: var(--ds-hero-text); white-space: nowrap; }
+.ds-dayline__nowlabel.is-start { transform: translateX(-8px); }
+.ds-dayline__nowlabel.is-end { transform: translateX(calc(-100% + 8px)); }
 .ds-dayline__dot { position: absolute; top: 50%; width: 18px; height: 18px; border-radius: 50%; transform: translate(-50%, -50%); border: 3px solid var(--ds-hero); background: var(--ds-text-3); }
 .ds-dayline__dot--ok { background: var(--ds-ok); }
 .ds-dayline__dot--not { background: var(--ds-cinza-ponto); }
@@ -229,14 +237,28 @@ body.ds-screen #app, body.ds-screen .app-main { background: transparent !importa
 .ds-dayline__ticks span:nth-child(4) { left: 75%; }
 .ds-dayline__ticks span:nth-child(5) { left: 100%; transform: translateX(-100%); margin-left: 8px; }
 
-/* Contagens do dia (dentro do cartão de destaque) */
-.ds-page .day-chips { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--ds-s3) var(--ds-s2); }
+/* Contagens do dia em dois grupos: "Até agora" e "Mais logo" (o ponto é a legenda da barra e da linha do dia) */
+.ds-today__status { margin: -4px 0 0; font-size: var(--ds-fs-sm); font-weight: 600; color: var(--ds-text-2); }
+.ds-counts { display: grid; grid-template-columns: 3fr 2fr; gap: var(--ds-s4); }
+.ds-counts__group { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.ds-counts__group--later { padding-left: var(--ds-s4); border-left: 1.5px dashed color-mix(in srgb, var(--ds-brand) 40%, transparent); }
+.ds-counts__title { margin: 0; font-size: var(--ds-fs-xs); font-weight: 800; color: var(--ds-text-2); }
+.ds-page .day-chips { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--ds-s2); }
 .ds-page .day-chip { background: none; padding: 0; border-radius: 0; text-align: left; min-width: 0; }
 .ds-page .day-chip__n { display: block; font-size: var(--ds-fs-xl); font-weight: 800; line-height: 1.1; color: var(--ds-hero-text); }
 .ds-page .day-chip--taken .day-chip__n { color: var(--ds-ok-strong); }
 .ds-page .day-chip--due .day-chip__n { color: var(--ds-warn); }
 .ds-page .day-chip__l { display: block; font-size: var(--ds-fs-xs); font-weight: 700; color: var(--ds-text-2); overflow-wrap: normal; word-break: keep-all; hyphens: manual; }
-@media (max-width: 380px) { .ds-page .day-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.day-chip__dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; background: var(--ds-text-3); }
+.day-chip--taken .day-chip__dot { background: var(--ds-ok); }
+.day-chip--not_taken .day-chip__dot { background: var(--ds-cinza-ponto); }
+.day-chip--due .day-chip__dot { background: var(--ds-warn); }
+.day-chip--snoozed .day-chip__dot, .day-chip--upcoming .day-chip__dot { background: transparent; box-shadow: inset 0 0 0 2px var(--ds-brand); }
+@media (max-width: 380px) {
+  .ds-counts { grid-template-columns: 1fr; gap: var(--ds-s3); }
+  .ds-counts__group--later { padding-left: 0; border-left: 0; padding-top: var(--ds-s3); border-top: 1.5px dashed color-mix(in srgb, var(--ds-brand) 40%, transparent); }
+  .ds-page .day-chips { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 /* Próxima toma */
 .ds-next { display: flex; align-items: center; gap: var(--ds-s3); margin: 0; padding: var(--ds-s3) var(--ds-s4); min-height: 60px; border-radius: var(--ds-r-inner); background: var(--ds-surface); color: var(--ds-text); text-decoration: none; }
@@ -310,16 +332,19 @@ body.ds-screen #app, body.ds-screen .app-main { background: transparent !importa
 .ds-chips a.ds-chip:hover { background: var(--ds-surface-3); }
 .ds-chips a.ds-chip[aria-current="true"]:hover { background: var(--ds-text); }
 
-.ds-page .ds-library { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--ds-s3); }
+.ds-page .ds-library { display: grid; grid-template-columns: 1fr; gap: var(--ds-s3); }
 .ds-page .med-card { display: flex; flex-direction: column; background: var(--ds-surface); border: 1px solid var(--ds-border); border-radius: var(--ds-r-card); box-shadow: var(--ds-shadow-1); overflow: hidden; opacity: 1; color: var(--ds-text); }
 .dark .ds-page .med-card { border-color: transparent; }
-.ds-page .med-card__main { flex: 1; display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; cursor: pointer; border-radius: var(--ds-r-card) var(--ds-r-card) 0 0; }
+/* Telemóvel: cartão horizontal (fotografia à esquerda) e ações com nome por baixo */
+.ds-page .med-card__main { flex: 1; display: flex; flex-direction: row; align-items: flex-start; gap: var(--ds-s3); padding: var(--ds-s3); cursor: pointer; border-radius: var(--ds-r-card) var(--ds-r-card) 0 0; }
 .ds-page .med-card__main:hover .med-card__name { text-decoration: underline; text-underline-offset: 3px; }
-.ds-page .med-card__art { position: relative; padding: var(--ds-s2) var(--ds-s2) 0; }
-.ds-page .med-card__thumb { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; border-radius: var(--ds-r-inner); object-fit: cover; background: var(--ds-surface-2); }
-.ds-page .med-card__thumb--empty { display: grid; place-items: center; font-size: 2.25rem; font-weight: 800; letter-spacing: -0.03em; }
-.ds-page .med-card__state { position: absolute; top: calc(var(--ds-s2) + 8px); left: calc(var(--ds-s2) + 8px); }
-.ds-page .med-card__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: var(--ds-s3) var(--ds-s3) var(--ds-s3); }
+.ds-page .med-card__art { flex: none; width: 96px; padding: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--ds-s2); }
+.ds-page .med-card__thumb { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--ds-r-inner); object-fit: cover; background: var(--ds-surface-2); }
+/* Sem fotografia: marcador neutro com um ícone discreto (nunca uma fotografia inventada) */
+.ds-page .med-card__thumb--empty { display: grid; place-items: center; background: linear-gradient(160deg, var(--ds-surface-2), var(--ds-brand-soft)); color: color-mix(in srgb, var(--ds-brand-strong) 55%, transparent); }
+.ds-page .med-card__thumb--empty .material-icons { font-size: 34px; }
+.ds-page .med-card__state { position: static; }
+.ds-page .med-card__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 2px 0 0; }
 .ds-page .med-card__name { margin: 0; font-size: var(--ds-fs-md); font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; color: var(--ds-text); overflow-wrap: anywhere; }
 .ds-page .med-card__dose { margin: 0; font-size: var(--ds-fs-sm); font-weight: 700; color: var(--ds-text-2); }
 .ds-page .med-card__meta { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--ds-fs-xs); font-weight: 600; color: var(--ds-text-3); overflow-wrap: anywhere; }
@@ -334,35 +359,24 @@ body.ds-screen #app, body.ds-screen .app-main { background: transparent !importa
 .ds-page .med-card__badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: var(--ds-s2); }
 .ds-page .med-card__badges .ds-badge { white-space: normal; }
 .ds-page .med-card--inactive .med-card__thumb { filter: grayscale(1); opacity: .65; }
-.ds-page .med-card__actions { display: flex; gap: 0; border-top: 1px solid var(--ds-border); padding: 2px var(--ds-s1); }
-.ds-page .med-card__act { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 4px; border: 0; border-radius: 12px; background: transparent; color: var(--ds-brand-strong); font: 700 var(--ds-fs-sm)/1 var(--ds-font); text-decoration: none; cursor: pointer; }
+.ds-page .med-card__actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: var(--ds-s1); border-top: 1px solid var(--ds-border); padding: var(--ds-s1); }
+.ds-page .med-card__act { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 6px; border: 0; border-radius: 12px; background: transparent; color: var(--ds-brand-strong); font: 700 var(--ds-fs-sm)/1 var(--ds-font); text-decoration: none; cursor: pointer; white-space: nowrap; }
 .ds-page .med-card__act:hover { background: var(--ds-surface-2); }
-.ds-page .med-card__act .material-icons { font-size: 21px; }
+.ds-page .med-card__act .material-icons { font-size: 20px; }
 .ds-page .med-card__act--danger { color: var(--ds-danger); }
-/* Em cartões estreitos as ações mostram só o ícone (o nome fica para leitores de ecrã e na dica) */
-.ds-page .med-card__act-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-/* Ecrãs muito estreitos (320 px): uma coluna, cartão horizontal e ações com nome visível */
-@media (max-width: 359px) {
-  .ds-page .ds-library { grid-template-columns: 1fr; }
-  .ds-page .med-card__main { flex-direction: row; }
-  .ds-page .med-card__art { flex: none; width: 104px; padding: var(--ds-s2) 0 var(--ds-s2) var(--ds-s2); }
-  .ds-page .med-card__thumb { aspect-ratio: 1; }
-  .ds-page .med-card__thumb--empty { font-size: 1.75rem; }
-  .ds-page .med-card__state { position: static; margin-top: 6px; }
-  .ds-page .med-card__act-l { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+.ds-page .med-card__act-l { display: inline; }
+@media (max-width: 340px) { .ds-page .med-card__art { width: 80px; } .ds-page .med-card__act { gap: 4px; padding: 0 2px; } .ds-page .med-card__act .material-icons { font-size: 18px; } }
+/* Ecrãs largos (tablet/desktop): grelha de duas colunas, fotografia em cima, ícone sobre o nome da ação */
+@media (min-width: 600px) {
+  .ds-page .ds-library { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ds-page .med-card__main { flex-direction: column; align-items: stretch; padding: var(--ds-s2) var(--ds-s2) 0; gap: 0; }
+  .ds-page .med-card__art { width: auto; position: relative; }
+  .ds-page .med-card__thumb { aspect-ratio: 4 / 3; }
+  .ds-page .med-card__thumb--empty .material-icons { font-size: 44px; }
+  .ds-page .med-card__state { position: absolute; top: 8px; left: 8px; }
+  .ds-page .med-card__body { padding: var(--ds-s3) var(--ds-s2) var(--ds-s3); }
+  .ds-page .med-card__act { flex-direction: column; gap: 2px; min-height: 52px; font-size: var(--ds-fs-xs); }
 }
-
-/* Monogramas (cartões sem fotografia): tons suaves, só decorativos */
-.med-art--1 { background: #e9e3f8 !important; color: #4f3d8c; }
-.med-art--2 { background: #dcefe5 !important; color: #23664a; }
-.med-art--3 { background: #dceaf4 !important; color: #1f5876; }
-.med-art--4 { background: #f5e2e7 !important; color: #8a2f4a; }
-.med-art--5 { background: #f4ead8 !important; color: #74490f; }
-.dark .med-art--1 { background: #2e2745 !important; color: #d3c8f7; }
-.dark .med-art--2 { background: #17332a !important; color: #a6e3c4; }
-.dark .med-art--3 { background: #172c3a !important; color: #a9d4ee; }
-.dark .med-art--4 { background: #3a1f29 !important; color: #f2b8c8; }
-.dark .med-art--5 { background: #36290f !important; color: #f0cf94; }
 
 /* Botão "+" global nas páginas redesenhadas: cor da marca e alinhado com a coluna da app no desktop */
 body.ds-screen .fab { background: var(--ds-brand); color: var(--ds-on-brand); right: max(18px, calc(50vw - 16rem + 18px)); }

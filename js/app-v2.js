@@ -183,12 +183,25 @@ var V2UI = (function () {
     if (!shown.length) return '';
     var pos = function (t) { var p = String(t).split(':'); return Math.round(1000 * ((+p[0]) * 60 + (+p[1])) / 1440) / 10; };
     var label = 'Linha do dia: ' + shown.map(function (x) { return x.time + ' ' + LINE_STATE[x.status][1]; }).join(', ') + '. Agora são ' + now.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) + '.';
+    var nowPct = Math.round(1000 * nowMin / 1440) / 10;
+    // Antes de "agora": linha cheia (o que já aconteceu). Depois: tracejada (o que ainda está previsto).
     return '<div class="ds-dayline" id="day-line" role="img" aria-label="' + esc(label) + '">' +
+      '<div class="ds-dayline__top" aria-hidden="true"><span class="ds-dayline__nowlabel' + (nowPct < 8 ? ' is-start' : nowPct > 92 ? ' is-end' : '') + '" style="left:' + nowPct + '%">Agora</span></div>' +
       '<div class="ds-dayline__track">' +
-      '<span class="ds-dayline__past" style="width:' + (Math.round(1000 * nowMin / 1440) / 10) + '%"></span>' +
+      '<span class="ds-dayline__past" style="width:' + nowPct + '%"></span>' +
+      '<span class="ds-dayline__future" style="left:' + nowPct + '%"></span>' +
       shown.map(function (x) { return '<span class="ds-dayline__dot ds-dayline__dot--' + LINE_STATE[x.status][0] + '" data-line-slot="' + esc(x.slotKey) + '" data-state="' + x.status + '" style="left:' + pos(x.time) + '%"></span>'; }).join('') +
-      '<span class="ds-dayline__now" style="left:' + (Math.round(1000 * nowMin / 1440) / 10) + '%"></span></div>' +
+      '<span class="ds-dayline__now" style="left:' + nowPct + '%"></span></div>' +
       '<div class="ds-dayline__ticks" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div></div>';
+  }
+
+  /** Frase factual sobre o dia: separa o que já devia ter acontecido do que ainda está previsto (sem avaliar). */
+  function dayStatus(c) {
+    if (c.registered === c.total) return 'Todas as tomas de hoje estão registadas.';
+    var later = c.snoozed + c.upcoming;
+    var past = c.due ? c.due + (c.due === 1 ? ' toma por registar.' : ' tomas por registar.') : 'Nada por registar até agora.';
+    var fut = later ? ' ' + later + (later === 1 ? ' toma prevista' : ' tomas previstas') + ' para mais logo' + (c.snoozed ? ' (' + c.snoozed + (c.snoozed === 1 ? ' adiada)' : ' adiadas)') : '') + '.' : '';
+    return past + fut;
   }
 
   function viewHomeV2() {
@@ -215,10 +228,13 @@ var V2UI = (function () {
     else empty = emptyBox('no-slots', 'event_available', 'Não há tomas previstas para hoje.', '', '#calendario', 'Ver calendário', false);
     var list = slots.length ? '<ul class="slot-list ds-slots" id="slots-today">' + slots.map(slotRow).join('') + '</ul>' : empty;
 
-    var chips = [
-      ['taken', 'Tomadas', c.taken], ['not_taken', 'Não tomadas', c.notTaken], ['due', 'Por registar', c.due],
-      ['snoozed', 'Adiadas', c.snoozed], ['upcoming', 'Previstas', c.upcoming],
-    ].map(function (x) { return '<li class="day-chip day-chip--' + x[0] + '" data-count="' + x[0] + '"><span class="day-chip__n">' + x[2] + '</span><span class="day-chip__l">' + x[1] + '</span></li>'; }).join('');
+    // Contagens em dois grupos: o que já aconteceu (ou devia) e o que ainda está previsto. O ponto repete a cor da barra e da linha do dia.
+    var chip = function (x) { return '<li class="day-chip day-chip--' + x[0] + '" data-count="' + x[0] + '"><span class="day-chip__n">' + x[2] + '</span><span class="day-chip__l"><span class="day-chip__dot" aria-hidden="true"></span>' + x[1] + '</span></li>'; };
+    var chips = '<div class="ds-counts" role="group" aria-label="Resumo do dia">' +
+      '<div class="ds-counts__group ds-counts__group--now"><p class="ds-counts__title" id="counts-now">Até agora</p><ul class="day-chips" aria-labelledby="counts-now">' +
+      [['taken', 'Tomadas', c.taken], ['not_taken', 'Não tomadas', c.notTaken], ['due', 'Por registar', c.due]].map(chip).join('') + '</ul></div>' +
+      '<div class="ds-counts__group ds-counts__group--later"><p class="ds-counts__title" id="counts-later">Mais logo</p><ul class="day-chips" aria-labelledby="counts-later">' +
+      [['snoozed', 'Adiadas', c.snoozed], ['upcoming', 'Previstas', c.upcoming]].map(chip).join('') + '</ul></div></div>';
 
     var nextHtml = next
       ? '<a href="#lembretes" class="ds-next" id="next-dose"><span class="ds-next__icon material-icons" aria-hidden="true">alarm</span><span class="ds-next__body"><span class="ds-next__label">Próxima toma · ' + esc(minutesUntil(next.at)) + (next.slot.status === 'adiada' ? ' (adiada)' : '') + '</span>' +
@@ -241,9 +257,11 @@ var V2UI = (function () {
     var hero = '<section class="ds-card ds-card--hero ds-today" aria-label="Resumo de hoje">' +
       (c.total
         ? '<p class="ds-today__big" id="progress-today"><span class="ds-today__n">' + c.registered + '</span> de ' + c.total + ' tomas registadas</p>' +
-          '<div class="ds-progress" role="img" aria-label="' + c.taken + ' tomadas, ' + c.notTaken + ' não tomadas, ' + (c.total - c.registered) + ' sem registo"><span class="ds-progress__ok progress-bar__taken" style="width:' + pct(c.taken) + '%"></span><span class="ds-progress__not progress-bar__not" style="width:' + pct(c.notTaken) + '%"></span></div>' +
-          dayLine(slots) +
-          '<ul class="day-chips ds-counts" aria-label="Resumo do dia">' + chips + '</ul>'
+          '<p class="ds-today__status" id="day-status">' + esc(dayStatus(c)) + '</p>' +
+          '<div class="ds-progress" role="img" aria-label="' + c.taken + ' tomadas, ' + c.notTaken + ' não tomadas, ' + c.due + ' por registar, ' + (c.snoozed + c.upcoming) + ' previstas para mais logo">' +
+          '<span class="ds-progress__ok progress-bar__taken" style="width:' + pct(c.taken) + '%"></span><span class="ds-progress__not progress-bar__not" style="width:' + pct(c.notTaken) + '%"></span>' +
+          '<span class="ds-progress__due" style="width:' + pct(c.due) + '%"></span><span class="ds-progress__later" style="width:' + pct(c.snoozed + c.upcoming) + '%"></span></div>' +
+          dayLine(slots) + chips
         : '<p class="ds-today__big ds-today__big--empty" id="progress-today" data-empty="true">Sem tomas previstas para hoje</p>') + // sem "0 de 0" nem contagens a zero
       (c.nonexistent ? '<p class="ds-today__note" id="day-nonexistent">' + c.nonexistent + ' horário(s) não existe(m) hoje por causa da mudança de hora e não conta(m) como em falta.</p>' : '') +
       nextHtml + '</section>';
