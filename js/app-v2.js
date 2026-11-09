@@ -291,15 +291,42 @@ var V2UI = (function () {
   // ---------- calendário ----------
   var MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   var REC_LABEL = { taken: 'Tomada', not_taken: 'Não tomada', legacy_unverified: 'Importada (não confirmada)' };
+  var REC_ICON = { taken: 'check_circle', not_taken: 'remove_circle_outline', legacy_unverified: 'help_outline' };
+  var REC_BADGE = { taken: 'ds-badge--ok', not_taken: '', legacy_unverified: 'ds-badge--legacy' };
+  function hhmm(iso) { return iso ? new Date(iso).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) : ''; }
+  function shortDay(d) { return +d.slice(8, 10) + '/' + +d.slice(5, 7); }
+  /** Quando foi registada (só a hora, ou o dia e a hora se foi registada noutro dia). */
+  function recordedText(r) {
+    if (!r.recordedAt) return '';
+    var d = DailyMedV2.localDateStr(new Date(r.recordedAt));
+    return 'registada ' + (d !== r.scheduledDate ? 'a ' + shortDay(d) + ' ' : '') + 'às ' + hhmm(r.recordedAt);
+  }
+  /** Cartão de um registo (calendário e histórico). Só lê o registo; não deduz nada. */
+  function recordItem(r, cls) {
+    var legacy = r.status === 'legacy_unverified';
+    var t = r.scheduledTime || String(r.legacyLocalDateTime || '').slice(11, 16);
+    var meta = legacy ? 'Registo importado da versão anterior — estado não confirmado'
+      : [recordedText(r), r.status === 'not_taken' && r.notTakenReason ? REASONS[r.notTakenReason] : '', r.revisions && r.revisions.length > 1 ? 'corrigido ' + (r.revisions.length - 1) + (r.revisions.length === 2 ? ' vez' : ' vezes') : ''].filter(Boolean).join(' · ');
+    return '<li class="' + cls + ' ds-rec ds-rec--' + esc(r.status) + '" data-record="' + esc(r.id) + '" data-status="' + esc(r.status) + '">' +
+      '<span class="ds-rec__time">' + esc(t || '—') + (legacy ? '' : '<span class="ds-rec__timel">previsto</span>') + '</span>' +
+      '<span class="ds-rec__mark ds-mark ds-mark--' + esc(r.status) + '" aria-hidden="true"></span>' +
+      '<span class="ds-rec__main cal-rec__main"><strong class="ds-rec__name">' + esc(r.medicationSnapshot.name) + '</strong>' + (r.medicationSnapshot.dosage ? ' <span class="ds-rec__dose">' + esc(r.medicationSnapshot.dosage) + '</span>' : '') +
+      '<span class="ds-rec__status cal-rec__status"><span class="ds-badge ' + REC_BADGE[r.status] + '"><span class="material-icons" aria-hidden="true">' + REC_ICON[r.status] + '</span>' + esc(legacy ? 'Importada' : REC_LABEL[r.status]) + '</span>' +
+      (meta ? '<span class="ds-rec__meta">' + esc(meta) + '</span>' : '') + '</span></span></li>';
+  }
+
   function viewCalendar(params) {
     var s = st();
+    var top = '<header class="ds-topbar"><button type="button" class="back-btn ds-iconbtn" data-back="#home" aria-label="Voltar"><span class="material-icons" aria-hidden="true">arrow_back</span></button>' +
+      '<img src="logo.png" alt="DailyMed" class="ds-topbar__logo" /><span class="ds-topbar__spacer" aria-hidden="true"></span></header>';
+    var head = '<div class="ds-pagehead"><h1 class="ds-greeting">Calendário</h1><p class="ds-subtitle">As tomas que registaste, dia a dia.</p></div>';
     if (!s) {
       var ls = DMStore.status().loadedStatus;
       // Em recuperação ou com uma atualização por concluir não se sugere "atualizar": mostra-se o estado real.
       var body = (ls === 'damaged' || ls === 'migrating')
-        ? '<div class="empty-state" id="cal-unavailable" data-reason="recovery"><p>O calendário está indisponível enquanto os dados estão em recuperação. Nada foi alterado.</p><a href="#atualizar-dados" class="inline-flex mt-3 px-4 py-2 btn-primary">Ver recuperação</a></div>'
-        : '<div class="empty-state" id="cal-unavailable" data-reason="v1"><p>O calendário usa os registos por horário da versão 2 dos dados. Os teus dados ainda estão na versão 1 e não são alterados sem o teu pedido.</p><a href="#atualizar-dados" class="inline-flex mt-3 px-4 py-2 btn-primary">Saber mais e atualizar</a></div>';
-      return pageHeader('Calendário', '#home') + '<main class="app-main space-y-4 bg-white">' + body + '</main>';
+        ? '<div class="ds-empty" id="cal-unavailable" data-reason="recovery"><div class="ds-empty__art"><span class="material-icons" aria-hidden="true">lock_clock</span></div><p class="ds-empty__title">O calendário está indisponível por agora.</p><p class="ds-empty__text">Os dados estão em recuperação. Nada foi alterado nem apagado.</p><a href="#atualizar-dados" class="ds-btn ds-btn--secondary">Ver recuperação</a></div>'
+        : '<div class="ds-empty" id="cal-unavailable" data-reason="v1"><div class="ds-empty__art"><span class="material-icons" aria-hidden="true">calendar_month</span></div><p class="ds-empty__title">O calendário precisa da versão 2 dos dados.</p><p class="ds-empty__text">Usa os registos de cada horário, que só existem na versão 2. Os teus dados estão na versão 1 e não são alterados sem o teu pedido.</p><a href="#atualizar-dados" class="ds-btn ds-btn--secondary">Saber mais</a></div>';
+      return '<div class="ds-page ds-calendario">' + top + '<main class="ds-main" id="calendar">' + head + body + '</main></div>';
     }
     var td = today();
     var sel = DailyMedV2.isValidDateStr(params.d) ? params.d : td;
@@ -312,50 +339,60 @@ var V2UI = (function () {
     var qs = function (o) { var p = { m: o.m || ym, d: o.d || sel }; if (medId) p.med = medId; return '#calendario?' + Object.keys(p).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&'); };
     var prev = M === 1 ? (Y - 1) + '-12' : Y + '-' + (M - 1 < 10 ? '0' : '') + (M - 1);
     var nextM = M === 12 ? (Y + 1) + '-01' : Y + '-' + (M + 1 < 10 ? '0' : '') + (M + 1);
-    var todaySlotsList = sel === td ? DailyMedV2.slotsForDay(s, td, Date.now()).filter(function (x) { return (!medId || x.medicationId === medId) && !x.record && x.status !== 'inexistente'; }) : [];
+    var todayOpen = DailyMedV2.slotsForDay(s, td, Date.now()).filter(function (x) { return (!medId || x.medicationId === medId) && !x.record && x.status !== 'inexistente'; });
+    var todaySlotsList = sel === td ? todayOpen : [];
     var weeks = DMInsights.monthGrid(Y, M);
-    var grid = '<table class="cal-grid" id="cal-grid" role="grid" aria-label="' + esc(MONTHS[M - 1] + ' ' + Y) + '"><thead><tr>' + WEEKDAYS.map(function (w) { return '<th scope="col">' + w + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    // Só um dia entra na ordem do Tab (o escolhido, ou o dia 1 se o escolhido não está nesta grelha); as setas movem entre dias.
+    var gridDates = [].concat.apply([], weeks.map(function (w) { return w.map(function (c) { return c.date; }); }));
+    var focusDate = gridDates.indexOf(sel) !== -1 ? sel : ym + '-01';
+    var monthName = MONTHS[M - 1].charAt(0).toUpperCase() + MONTHS[M - 1].slice(1) + ' ' + Y;
+    var grid = '<table class="cal-grid ds-calgrid" id="cal-grid" role="grid" aria-label="' + esc(monthName) + '"><thead><tr>' + WEEKDAYS.map(function (w) { return '<th scope="col">' + w + '</th>'; }).join('') + '</tr></thead><tbody>' +
       weeks.map(function (w) {
         return '<tr>' + w.map(function (cell) {
           var c = DMInsights.countRecords(byDate[cell.date]);
-          var pend = cell.date === td ? DailyMedV2.slotsForDay(s, td, Date.now()).filter(function (x) { return (!medId || x.medicationId === medId) && !x.record && x.status !== 'inexistente'; }).length : 0;
-          var marks = (c.taken ? '<span class="cal-dot cal-dot--taken" title="' + c.taken + ' tomada(s)"></span>' : '') + (c.notTaken ? '<span class="cal-dot cal-dot--not" title="' + c.notTaken + ' não tomada(s)"></span>' : '') +
-            (c.legacy ? '<span class="cal-dot cal-dot--legacy" title="' + c.legacy + ' importada(s)"></span>' : '') + (pend ? '<span class="cal-dot cal-dot--pending" title="' + pend + ' por registar ou prevista(s)"></span>' : '');
-          var label = cell.day + ' de ' + MONTHS[+cell.date.slice(5, 7) - 1] + ': ' + (c.total ? c.taken + ' tomada(s), ' + c.notTaken + ' não tomada(s)' + (c.legacy ? ', ' + c.legacy + ' importada(s)' : '') : 'sem registos') + (pend ? ', ' + pend + ' sem registo hoje' : '');
+          var pend = cell.date === td ? todayOpen.length : 0;
+          // Cada estado tem forma própria (não só cor) e o nome completo está no aria-label e na legenda.
+          var marks = (c.taken ? '<span class="cal-dot ds-mark ds-mark--taken"></span>' : '') + (c.notTaken ? '<span class="cal-dot ds-mark ds-mark--not_taken"></span>' : '') +
+            (c.legacy ? '<span class="cal-dot ds-mark ds-mark--legacy_unverified"></span>' : '') + (pend ? '<span class="cal-dot ds-mark ds-mark--pending"></span>' : '');
+          var label = cell.day + ' de ' + MONTHS[+cell.date.slice(5, 7) - 1] + ': ' + (c.total ? c.taken + ' tomada(s), ' + c.notTaken + ' não tomada(s)' + (c.legacy ? ', ' + c.legacy + ' importada(s)' : '') : 'sem registos') + (pend ? ', ' + pend + ' sem registo hoje' : '') + (cell.date === td ? ' (hoje)' : '');
           return '<td class="cal-cell' + (cell.inMonth ? '' : ' cal-cell--out') + (cell.date === sel ? ' cal-cell--sel' : '') + (cell.date === td ? ' cal-cell--today' : '') + '">' +
-            '<a href="' + qs({ d: cell.date, m: cell.date.slice(0, 7) }) + '" class="cal-day" data-date="' + cell.date + '" data-taken="' + c.taken + '" data-not="' + c.notTaken + '" data-legacy="' + c.legacy + '" data-pending="' + pend + '" aria-label="' + esc(label) + '"' + (cell.date === sel ? ' aria-current="date"' : '') + '>' +
-            '<span class="cal-day__n">' + cell.day + '</span><span class="cal-day__marks">' + marks + '</span></a></td>';
+            '<a href="' + qs({ d: cell.date, m: cell.date.slice(0, 7) }) + '" class="cal-day" id="cal-d-' + cell.date + '" data-date="' + cell.date + '" data-taken="' + c.taken + '" data-not="' + c.notTaken + '" data-legacy="' + c.legacy + '" data-pending="' + pend + '" aria-label="' + esc(label) + '"' + (cell.date === sel ? ' aria-current="date"' : '') + (cell.date === focusDate ? '' : ' tabindex="-1"') + '>' +
+            '<span class="cal-day__n">' + cell.day + '</span><span class="cal-day__marks" aria-hidden="true">' + marks + '</span></a></td>';
         }).join('') + '</tr>';
       }).join('') + '</tbody></table>';
+    var legend = '<ul class="ds-legend cal-legend" aria-label="Legenda"><li><span class="ds-mark ds-mark--taken" aria-hidden="true"></span>Tomada</li><li><span class="ds-mark ds-mark--not_taken" aria-hidden="true"></span>Não tomada</li>' +
+      '<li><span class="ds-mark ds-mark--legacy_unverified" aria-hidden="true"></span>Importada (não confirmada)</li><li><span class="ds-mark ds-mark--pending" aria-hidden="true"></span>Sem registo (só hoje)</li></ul>';
     var dayRecs = byDate[sel] || [];
-    var dayList = dayRecs.length ? '<ul class="cal-day-list" id="cal-day-records">' + dayRecs.map(function (r) {
-      var t = r.scheduledTime || String(r.legacyLocalDateTime || '').slice(11, 16);
-      return '<li class="cal-rec cal-rec--' + esc(r.status) + '" data-status="' + esc(r.status) + '"><span class="cal-rec__time">' + esc(t || '—') + '</span><span class="cal-rec__main"><strong>' + esc(r.medicationSnapshot.name) + '</strong> ' + esc(r.medicationSnapshot.dosage || '') +
-        '<br><span class="cal-rec__status">' + esc(REC_LABEL[r.status] || r.status) + (r.notTakenReason ? ' · ' + esc(REASONS[r.notTakenReason] || '') : '') + (r.recordedAt ? ' · registado ' + esc(fmtDateTime(r.recordedAt)) : '') + '</span></span></li>';
-    }).join('') + '</ul>' : '<p class="text-sm" id="cal-day-records" data-empty="true">Sem registos neste dia.</p>';
-    var pendHtml = todaySlotsList.length ? '<p class="section-label mt-3">Ainda sem registo hoje</p><ul class="cal-day-list" id="cal-day-pending">' + todaySlotsList.map(function (x) {
-      return '<li class="cal-rec cal-rec--pending"><span class="cal-rec__time">' + esc(x.time) + '</span><span class="cal-rec__main"><strong>' + esc(x.medicationName) + '</strong><br><span class="cal-rec__status">' + (x.status === 'por_registar' ? 'Por registar' : x.status === 'adiada' ? 'Adiada' : 'Prevista') + '</span></span></li>';
-    }).join('') + '</ul><a href="#home" class="btn-link btn-link--primary">Registar na página inicial</a>' : '';
+    var dayList = dayRecs.length ? '<ul class="cal-day-list ds-recs" id="cal-day-records">' + dayRecs.map(function (r) { return recordItem(r, 'cal-rec'); }).join('') + '</ul>'
+      : '<p class="ds-note" id="cal-day-records" data-empty="true">Sem registos neste dia.' + (sel < td ? ' Não ter registo não quer dizer que não tomaste: só mostra o que foi registado na app.' : '') + '</p>';
+    var pendHtml = todaySlotsList.length ? '<p class="ds-rem__label ds-day__sub">Ainda sem registo hoje</p><ul class="cal-day-list ds-recs" id="cal-day-pending">' + todaySlotsList.map(function (x) {
+      var lab = x.status === 'por_registar' ? 'Por registar' : x.status === 'adiada' ? 'Adiada' : 'Prevista';
+      return '<li class="cal-rec ds-rec ds-rec--pending"><span class="ds-rec__time">' + esc(x.time) + '<span class="ds-rec__timel">previsto</span></span><span class="ds-rec__mark ds-mark ds-mark--pending" aria-hidden="true"></span><span class="ds-rec__main cal-rec__main"><strong class="ds-rec__name">' + esc(x.medicationName) + '</strong>' + (x.dosage ? ' <span class="ds-rec__dose">' + esc(x.dosage) + '</span>' : '') +
+        '<span class="ds-rec__status cal-rec__status"><span class="ds-badge ' + (x.status === 'por_registar' ? 'ds-badge--warn' : 'ds-badge--brand') + '">' + lab + '</span></span></span></li>';
+    }).join('') + '</ul><a href="#home" class="ds-btn ds-btn--secondary ds-btn--block">Registar na Home</a>' : '';
     var w = DMInsights.weekSummary(byDate, sel);
-    var fmt = function (d) { return +d.slice(8, 10) + '/' + +d.slice(5, 7); };
-    var week = '<section class="med-detail-card" id="cal-week"><h3 class="med-detail-title">Semana de ' + fmt(w.from) + ' a ' + fmt(w.to) + '</h3>' +
-      (w.total ? '<p class="text-sm" id="cal-week-text">' + w.total + (w.total === 1 ? ' registo' : ' registos') + ' em ' + w.daysWithRecords + (w.daysWithRecords === 1 ? ' dia' : ' dias') + ': ' + w.taken + ' tomada(s), ' + w.notTaken + ' não tomada(s)' + (w.legacy ? ', ' + w.legacy + ' importada(s)' : '') + '.</p>'
-        : '<p class="text-sm" id="cal-week-text">Sem registos nesta semana.</p>') +
-      '<p class="text-xs text-on-surface-variant">Contagem dos registos que existem. Não é uma avaliação.</p></section>';
-    var medSel = '<label for="cal-med" class="med-form-label">Medicamento</label><select id="cal-med" class="w-full px-4 py-2 rounded-xl border border-gray-200 bg-white"><option value="">Todos</option>' +
-      meds.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === medId ? ' selected' : '') + '>' + esc(m.name) + (m.removedAt ? ' (removido)' : '') + '</option>'; }).join('') + '</select>' +
-      (medId ? '<p class="text-xs text-on-surface-variant">Os registos importados da versão anterior só aparecem em "Todos".</p>' : '');
-    return pageHeader('Calendário de tomas', '#home') +
-      '<main class="app-main space-y-4 bg-white" id="calendar">' + medSel +
-      '<div class="cal-head"><a href="' + qs({ m: prev, d: prev + '-01' }) + '" class="cal-nav" id="cal-prev" aria-label="Mês anterior" data-replace="1"><span class="material-icons">chevron_left</span></a>' +
-      '<h3 class="cal-title" id="cal-title">' + esc(MONTHS[M - 1].charAt(0).toUpperCase() + MONTHS[M - 1].slice(1) + ' ' + Y) + '</h3>' +
-      '<a href="' + qs({ m: nextM, d: nextM + '-01' }) + '" class="cal-nav" id="cal-next" aria-label="Mês seguinte" data-replace="1"><span class="material-icons">chevron_right</span></a></div>' +
-      '<p class="cal-legend"><span><span class="cal-dot cal-dot--taken"></span>Tomada</span><span><span class="cal-dot cal-dot--not"></span>Não tomada</span><span><span class="cal-dot cal-dot--legacy"></span>Importada</span><span><span class="cal-dot cal-dot--pending"></span>Sem registo (hoje)</span></p>' +
-      grid +
-      '<section class="med-detail-card" aria-live="polite"><h3 class="med-detail-title" id="cal-day-title">' + esc(longDate(sel)) + '</h3>' + dayList + pendHtml + '</section>' +
+    var stat = function (n, l, k) { return '<li class="ds-weekstat ds-weekstat--' + k + '"><span class="ds-mark ds-mark--' + k + '" aria-hidden="true"></span><span class="ds-weekstat__n">' + n + '</span><span class="ds-weekstat__l">' + l + '</span></li>'; };
+    var week = '<section class="ds-card ds-week" id="cal-week" aria-labelledby="cal-week-title"><h2 class="ds-h3 med-detail-title" id="cal-week-title">Semana de ' + shortDay(w.from) + ' a ' + shortDay(w.to) + '</h2>' +
+      (w.total ? '<ul class="ds-weekstats">' + stat(w.taken, 'Tomadas', 'taken') + stat(w.notTaken, 'Não tomadas', 'not_taken') + (w.legacy ? stat(w.legacy, 'Importadas', 'legacy_unverified') : '') + '</ul>' : '') +
+      (w.total ? '<p class="ds-note" id="cal-week-text">' + w.total + (w.total === 1 ? ' registo' : ' registos') + ' em ' + w.daysWithRecords + (w.daysWithRecords === 1 ? ' dia' : ' dias') + ': ' + w.taken + ' tomada(s), ' + w.notTaken + ' não tomada(s)' + (w.legacy ? ', ' + w.legacy + ' importada(s)' : '') + '.</p>'
+        : '<p class="ds-note" id="cal-week-text">Sem registos nesta semana.</p>') +
+      '<p class="ds-help">Contagem dos registos que existem. Não é uma avaliação.</p></section>';
+    var medSel = '<div class="ds-filterrow"><label for="cal-med" class="ds-filterrow__label">Medicamento</label><select id="cal-med" class="ds-select"><option value="">Todos</option>' +
+      meds.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === medId ? ' selected' : '') + '>' + esc(m.name) + (m.removedAt ? ' (removido)' : '') + '</option>'; }).join('') + '</select></div>' +
+      (medId ? '<p class="ds-help">Os registos importados da versão anterior só aparecem em "Todos".</p>' : '');
+    return '<div class="ds-page ds-calendario">' + top + '<main class="ds-main" id="calendar">' + head +
+      '<div class="ds-section">' + medSel + '</div>' +
+      '<section class="ds-card ds-month" aria-labelledby="cal-title">' +
+      '<div class="cal-head ds-month__head"><a href="' + qs({ m: prev, d: prev + '-01' }) + '" class="cal-nav ds-iconbtn" id="cal-prev" aria-label="Mês anterior" data-replace="1"><span class="material-icons" aria-hidden="true">chevron_left</span></a>' +
+      '<h2 class="cal-title ds-month__title" id="cal-title" aria-live="polite">' + esc(monthName) + '</h2>' +
+      '<a href="' + qs({ m: nextM, d: nextM + '-01' }) + '" class="cal-nav ds-iconbtn" id="cal-next" aria-label="Mês seguinte" data-replace="1"><span class="material-icons" aria-hidden="true">chevron_right</span></a></div>' +
+      grid + legend +
+      (sel !== td || ym !== td.slice(0, 7) ? '<a href="' + qs({ d: td, m: td.slice(0, 7) }) + '" class="ds-link ds-month__today cal-nav" id="cal-today">Voltar a hoje</a>' : '') +
+      '</section>' +
+      '<section class="ds-section ds-day" aria-live="polite" aria-labelledby="cal-day-title"><h2 class="ds-h2" id="cal-day-title">' + esc(longDate(sel)) + (sel === td ? ' <span class="ds-badge ds-badge--brand">Hoje</span>' : '') + '</h2>' + dayList + pendHtml + '</section>' +
       week +
-      '<a href="#medicacao-historico' + (medId ? '?med=' + encodeURIComponent(medId) : '') + '" class="btn-outline w-full" id="cal-full-history">Ver histórico completo</a>' +
-      '</main>';
+      '<a href="#medicacao-historico' + (medId ? '?med=' + encodeURIComponent(medId) : '') + '" class="ds-btn ds-btn--secondary ds-btn--block" id="cal-full-history"><span class="material-icons" aria-hidden="true">history</span>Ver histórico completo</a>' +
+      '</main></div>';
   }
 
   // ---------- relatório de medicação ----------
@@ -543,35 +580,67 @@ var V2UI = (function () {
   }
 
   // ---------- histórico ----------
+  var HIST_FILTERS = [['', 'Todos'], ['tomadas', 'Tomadas'], ['nao', 'Não tomadas'], ['importados', 'Importados']];
+  var HIST_STATUS = { tomadas: 'taken', nao: 'not_taken', importados: 'legacy_unverified' };
+  var HIST_PAGE = 30; // dias mostrados de cada vez
+  function histHash(o) {
+    var p = []; ['med', 'estado', 'dias'].forEach(function (k) { if (o[k]) p.push(k + '=' + encodeURIComponent(o[k])); });
+    return '#medicacao-historico' + (p.length ? '?' + p.join('&') : '');
+  }
   function viewHistoryV2(params) {
     var s = st();
-    var medId = params && params.med ? params.med : null;
-    var entries = DailyMedV2.historyEntries(s, medId ? { medicationId: medId } : {});
-    var meds = s.medications;
-    var filter = '<select id="history-filter" class="w-full px-4 py-2.5 input-outline"><option value="">Todos os medicamentos</option>' +
-      meds.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === medId ? ' selected' : '') + '>' + esc(m.name) + (m.removedAt ? ' (removido)' : '') + '</option>'; }).join('') + '</select>';
-    var groups = {}, order = [];
+    params = params || {};
+    var medId = params.med || '';
+    var estado = HIST_STATUS[params.estado] ? params.estado : '';
+    var shown = Math.max(HIST_PAGE, Math.min(100000, parseInt(params.dias, 10) || HIST_PAGE));
+    var all = DailyMedV2.historyEntries(s, medId ? { medicationId: medId } : {}); // só leitura: os filtros escondem, não apagam
+    var entries = estado ? all.filter(function (r) { return r.status === HIST_STATUS[estado]; }) : all;
+    var td = today(), tp = td.split('-').map(Number), yd = DailyMedV2.localDateStr(new Date(tp[0], tp[1] - 1, tp[2] - 1));
+    var groups = {};
     entries.forEach(function (r) {
-      var day = r.scheduledDate || (r.legacyLocalDateTime ? r.legacyLocalDateTime.slice(0, 10) : 'sem data');
-      if (r.status === 'legacy_unverified') day = 'importados';
-      if (!groups[day]) { groups[day] = []; order.push(day); }
-      groups[day].push(r);
+      var day = r.scheduledDate || (r.legacyLocalDateTime ? String(r.legacyLocalDateTime).slice(0, 10) : '');
+      if (!DailyMedV2.isValidDateStr(day)) day = 'sem-data';
+      (groups[day] = groups[day] || []).push(r);
     });
-    var html = order.map(function (day) {
-      var title = day === 'importados' ? 'Registos importados da versão anterior' : (day === 'sem data' ? 'Sem data' : new Date(day + 'T12:00:00').toLocaleDateString('pt-PT', { weekday: 'long', day: 'numeric', month: 'long' }));
-      return '<section class="space-y-2"><h4 class="section-label">' + esc(title) + '</h4><ul class="space-y-2">' + groups[day].map(function (r) {
-        var line;
-        if (r.status === 'legacy_unverified') line = '<p class="text-sm">Registo importado da versão anterior — estado não confirmado</p><p class="text-xs text-on-surface-variant">' + esc(r.legacy ? r.legacy.dateTime : '') + '</p>';
-        else {
-          var st2 = r.status === 'taken' ? 'Tomada' : 'Não tomada' + (r.notTakenReason ? ' · ' + REASONS[r.notTakenReason] : '');
-          line = '<p class="text-sm">' + esc(st2) + ' · previsto ' + esc(r.scheduledTime) + ' · registado ' + fmtDateTime(r.recordedAt) + '</p>' +
-            (r.revisions.length > 1 ? '<p class="text-xs text-on-surface-variant">Corrigido ' + (r.revisions.length - 1) + ' vez(es)</p>' : '');
-        }
-        return '<li class="history-row" data-record="' + esc(r.id) + '" data-status="' + r.status + '"><p class="font-medium">' + esc(r.medicationSnapshot.name) + ' <span class="text-xs">' + esc(r.medicationSnapshot.dosage) + '</span></p>' + line + '</li>';
-      }).join('') + '</ul></section>';
+    var days = Object.keys(groups).sort(function (x, y) { if (x === 'sem-data') return 1; if (y === 'sem-data') return -1; return x < y ? 1 : x > y ? -1 : 0; });
+    var timeOf = function (r) { return r.scheduledTime || String(r.legacyLocalDateTime || '').slice(11, 16); };
+    var title = function (d) {
+      if (d === 'sem-data') return 'Sem data';
+      if (d === td) return 'Hoje';
+      if (d === yd) return 'Ontem';
+      var t = longDate(d);
+      return d.slice(0, 4) !== td.slice(0, 4) ? t + ' de ' + d.slice(0, 4) : t;
+    };
+    var html = days.slice(0, shown).map(function (d) {
+      var list = groups[d].slice().sort(function (x, y) { var a1 = timeOf(x), b1 = timeOf(y); return a1 < b1 ? -1 : a1 > b1 ? 1 : 0; });
+      return '<section class="ds-histday" data-day="' + esc(d) + '" aria-labelledby="hd-' + esc(d) + '"><div class="ds-section__head"><h2 class="ds-h3" id="hd-' + esc(d) + '">' + esc(title(d)) + '</h2><span class="ds-section__meta">' + list.length + (list.length === 1 ? ' registo' : ' registos') + '</span></div>' +
+        '<ul class="ds-timeline">' + list.map(function (r) { return recordItem(r, 'history-row'); }).join('') + '</ul></section>';
     }).join('');
-    if (!entries.length) html = '<p class="text-on-surface-variant">Ainda não há tomas registadas.</p>';
-    return pageHeader('Histórico de tomas', '#home') + '<main class="app-main space-y-4 bg-white">' + filter + html + '</main>';
+    if (days.length > shown) html += '<a href="' + esc(histHash({ med: medId, estado: estado, dias: String(shown + HIST_PAGE) })) + '" class="ds-btn ds-btn--secondary ds-btn--block" id="history-more" data-replace="1">Mostrar dias anteriores</a>';
+    var meds = s.medications;
+    var medSel = '<div class="ds-filterrow"><label for="history-filter" class="ds-filterrow__label">Medicamento</label><select id="history-filter" class="ds-select"><option value="">Todos os medicamentos</option>' +
+      meds.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === medId ? ' selected' : '') + '>' + esc(m.name) + (m.removedAt ? ' (removido)' : '') + '</option>'; }).join('') + '</select></div>';
+    var chips = '<nav class="ds-chips" id="history-chips" aria-label="Filtrar por estado">' + HIST_FILTERS.map(function (f) {
+      return '<a href="' + esc(histHash({ med: medId, estado: f[0] })) + '" class="ds-chip" id="history-chip-' + (f[0] || 'todos') + '" data-replace="1" data-estado="' + (f[0] || 'todos') + '"' + (estado === f[0] ? ' aria-current="true"' : '') + '>' + f[1] + '</a>';
+    }).join('') + '</nav>';
+    var count = '<p class="ds-subtitle" id="history-count" aria-live="polite">' + entries.length + (entries.length === 1 ? ' registo' : ' registos') + (estado || medId ? ' com este filtro' : '') + '</p>';
+    if (!all.length && !medId) {
+      var hasRem = s.reminders.some(function (r) { return r.isActive; });
+      html = '<div class="ds-empty" id="history-empty" data-empty="none"><div class="ds-empty__art"><span class="material-icons" aria-hidden="true">history</span></div><p class="ds-empty__title">Ainda não há tomas registadas.</p>' +
+        '<p class="ds-empty__text">Quando registares uma toma na Home ou nos Lembretes ("Tomei" ou "Não tomei"), ela aparece aqui, organizada por dia.</p>' +
+        (hasRem ? '<a href="#home" class="ds-btn ds-btn--primary">Ir para a Home</a>' : '<a href="#lembretes-novo" class="ds-btn ds-btn--primary">Criar lembrete</a>') + '</div>';
+    } else if (!entries.length) {
+      html = '<div class="ds-empty" id="history-empty" data-empty="filtered"><div class="ds-empty__art"><span class="material-icons" aria-hidden="true">filter_alt_off</span></div><p class="ds-empty__title">Nenhum registo com este filtro.</p><a href="#medicacao-historico" class="ds-btn ds-btn--secondary" id="history-clear" data-replace="1">Ver todos os registos</a></div>';
+    }
+    return '<div class="ds-page ds-historico">' +
+      '<header class="ds-topbar"><button type="button" class="back-btn ds-iconbtn" data-back="#home" aria-label="Voltar"><span class="material-icons" aria-hidden="true">arrow_back</span></button>' +
+      '<img src="logo.png" alt="DailyMed" class="ds-topbar__logo" /><span class="ds-topbar__spacer" aria-hidden="true"></span></header>' +
+      '<main class="ds-main">' +
+      '<div class="ds-pagehead"><h1 class="ds-greeting">Histórico</h1>' + count + '</div>' +
+      ((all.length || medId) ? '<div class="ds-section">' + medSel + chips + '</div>' : '') +
+      '<div class="ds-history" id="history-list">' + html + '</div>' +
+      ((all.length || medId) ? '<a href="#calendario' + (medId ? '?med=' + encodeURIComponent(medId) : '') + '" class="ds-btn ds-btn--quiet ds-btn--block"><span class="material-icons" aria-hidden="true">calendar_month</span>Ver no calendário</a>' : '') +
+      '</main></div>';
   }
 
   // ---------- atualização dos dados (migração explícita) ----------

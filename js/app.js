@@ -2395,10 +2395,10 @@ function init() {
   document.body.addEventListener('click', function (e) {
     // Calendário: escolher dia ou mês não cria entradas no histórico (como um filtro).
     var calLink = e.target.closest('#calendar a.cal-day, #calendar a.cal-nav');
-    if (calLink) { e.preventDefault(); if (typeof DMNav !== 'undefined') DMNav.replace(calLink.getAttribute('href')); else location.hash = calLink.getAttribute('href'); return; }
+    if (calLink) { e.preventDefault(); if (calLink.id) restoreFocus = { id: calLink.id, caret: 0 }; if (typeof DMNav !== 'undefined') DMNav.replace(calLink.getAttribute('href')); else location.hash = calLink.getAttribute('href'); return; }
     // Filtros rápidos do Armário: mudam o filtro sem criar entradas no histórico (como o seletor).
     var replaceLink = e.target.closest('.ds-page a[data-replace]');
-    if (replaceLink) { e.preventDefault(); if (typeof DMNav !== 'undefined') DMNav.replace(replaceLink.getAttribute('href')); else location.hash = replaceLink.getAttribute('href'); return; }
+    if (replaceLink) { e.preventDefault(); if (replaceLink.id) restoreFocus = { id: replaceLink.id, caret: 0 }; if (typeof DMNav !== 'undefined') DMNav.replace(replaceLink.getAttribute('href')); else location.hash = replaceLink.getAttribute('href'); return; }
     var backBtn = e.target.closest('.back-btn');
     if (backBtn) { e.preventDefault(); if (typeof DMNav !== 'undefined') DMNav.back(backBtn.dataset.back || '#home'); else location.hash = backBtn.dataset.back || '#home'; return; }
     var act = e.target.closest('[data-action]');
@@ -2407,6 +2407,22 @@ function init() {
       e.preventDefault();
       showAddMedicationModal();
     }
+  });
+  // Calendário: as setas mudam de dia (como numa grelha); Enter abre o dia. Início/Fim vão ao início/fim da semana.
+  document.body.addEventListener('keydown', function (e) {
+    var day = e.target && e.target.closest && e.target.closest('#cal-grid a.cal-day');
+    if (!day) return;
+    var step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    var days = Array.prototype.slice.call(document.querySelectorAll('#cal-grid a.cal-day'));
+    var i = days.indexOf(day), j = null;
+    if (step) j = i + step;
+    else if (e.key === 'Home') j = i - (i % 7);
+    else if (e.key === 'End') j = i - (i % 7) + 6;
+    if (j === null) return;
+    e.preventDefault();
+    if (j < 0 || j >= days.length) return;
+    days.forEach(function (d) { d.setAttribute('tabindex', '-1'); });
+    days[j].removeAttribute('tabindex'); days[j].focus();
   });
   document.body.addEventListener('submit', function (e) {
     var f = e.target;
@@ -2417,7 +2433,7 @@ function init() {
       var cp = parseHash().params; restoreFocus = { id: 'cal-med', caret: 0 };
       navigate('calendario', compactParams({ m: cp.m, d: cp.d, med: e.target.value }), { replace: true });
     }
-    if (e.target && e.target.id === 'history-filter') { restoreFocus = { id: 'history-filter', caret: 0 }; navigate('medicacao-historico', e.target.value ? { med: e.target.value } : {}, { replace: true }); }
+    if (e.target && e.target.id === 'history-filter') { var hp = parseHash().params; restoreFocus = { id: 'history-filter', caret: 0 }; navigate('medicacao-historico', compactParams({ med: e.target.value, estado: hp.estado }), { replace: true }); }
   });
   scheduleReminderNotifications();
   startReminderSweep();

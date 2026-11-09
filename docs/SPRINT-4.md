@@ -173,3 +173,44 @@ No teste da fase 1, `#lembretes` deixou de constar da lista "páginas ainda não
 - O campo de data usa o seletor do sistema; o formato mostrado (dd/mm/aaaa ou mm/dd/aaaa) depende da língua do telemóvel ou do browser.
 - Um lembrete antigo sem data de início pede uma data ao guardar (antes o browser também a exigia).
 - Os lembretes não têm dias da semana; o período mostrado é sempre "todos os dias" entre as datas.
+
+# Fase 3: Calendário e Histórico
+
+As duas páginas continuam só de leitura: abrir, navegar e filtrar não altera dados (há testes para isso). Não foram alterados `v2-core.js`, `v2-store.js`, `insights.js`, `storage.js`, o formato dos dados nem a migração. Usam as mesmas funções de antes (`recordsByDate`, `countRecords`, `weekSummary`, `historyEntries`, `slotsForDay`).
+
+## Calendário (v2)
+- Título grande, filtro "Medicamento" e cartão do mês com ‹ › (44 px), o nome do mês e a grelha a começar à segunda-feira.
+- Cada estado tem uma forma própria, além da cor, e uma legenda com texto:
+  - ● tomada (sálvia);
+  - ▬ não tomada (cinzento);
+  - □ importada, não confirmada;
+  - ○ sem registo, só no dia de hoje.
+- Cada dia tem uma descrição completa para leitores de ecrã.
+- O dia escolhido aparece com um círculo lavanda e o dia de hoje com um contorno. Há a opção "Voltar a hoje".
+- No dia escolhido, os cartões mostram a hora prevista, o medicamento, a dosagem, o estado, "registada às…" e o motivo. Num dia passado sem registos aparece "Não ter registo não quer dizer que não tomaste: só mostra o que foi registado na app."
+- A semana mostra só contagens (tomadas, não tomadas, importadas), mais a frase de sempre e "Não é uma avaliação". Não há percentagens.
+- Teclado: só um dia está na ordem do Tab, as setas mudam de dia, Início e Fim vão ao início e ao fim da semana, e Enter escolhe o dia. Depois de escolher, o foco volta ao dia ou ao botão do mês.
+- Em v1 ou durante a recuperação aparece uma mensagem clara, com "Saber mais" ou "Ver recuperação", e nada é migrado.
+
+## Histórico (v2)
+- Linha temporal agrupada em Hoje, Ontem e dias anteriores com a data, do mais recente para o mais antigo. Dentro de cada dia, os registos estão por hora.
+- Cada registo mostra o medicamento, a dosagem, a hora prevista, a hora do registo (e o dia, se foi registado noutro dia), o estado, o motivo e quantas vezes foi corrigido.
+- Os importados ficam no próprio dia, com o badge "Importada" e a frase "Registo importado da versão anterior — estado não confirmado". Nunca contam como tomadas.
+- Filtros: por medicamento e por estado (Todos, Tomadas, Não tomadas, Importados). Podem combinar-se, não criam entradas no histórico do browser e só escondem registos.
+- Com muitos registos aparecem 30 dias de cada vez, com o botão "Mostrar dias anteriores".
+- Estados vazios: sem registos, explica onde se registam as tomas; com um filtro sem resultados, há "Ver todos os registos".
+- Em v1 o histórico antigo não muda.
+
+## Testes
+`tests/browser/sprint4-calendario.e2e.js` (64 verificações, incluído em `npm run test:browser`) cobre:
+- meses, seleção de dias com rato e teclado, foco, filtros e estados;
+- importados e 121 registos ao longo de 60 dias;
+- estados vazios, v1 e só leitura;
+- 320 px, iPhone SE, Pixel 7 e desktop nos dois temas (contraste AA, toque, sem scroll horizontal).
+
+No teste da fase 1, `#calendario` e `#medicacao-historico` saíram da lista "páginas ainda não redesenhadas".
+
+## Limitações
+- A 320 px os dias do calendário têm 44 px de altura e cerca de 39 px de largura: sete colunas não cabem com 44 px de largura. A partir de 375 px (iPhone SE) têm pelo menos 44 × 44 px.
+- No Histórico, a barra inferior marca o separador "Armário", porque a página pertence à secção Medicação (como antes).
+- O histórico e o calendário da versão 1 mantêm o aspeto antigo até à atualização para a versão 2.

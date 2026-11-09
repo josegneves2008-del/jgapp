@@ -521,3 +521,78 @@ html:has(body.ds-screen.dark) { background: #121016; }
 .ds-review dt { font-size: var(--ds-fs-sm); font-weight: 700; color: var(--ds-text-2); }
 .ds-review dd { margin: 0; font-size: var(--ds-fs-md); font-weight: 700; color: var(--ds-text); overflow-wrap: anywhere; }
 .ds-review dd.is-missing { color: var(--ds-text-3); font-weight: 600; }
+
+/* =====================================================================
+   FASE 3 — Calendário e Histórico (só leitura)
+   ===================================================================== */
+.ds-h3 { margin: 0; font-size: var(--ds-fs-lg); font-weight: 800; letter-spacing: -0.01em; color: var(--ds-text); }
+.ds-page .med-detail-title { text-transform: none; letter-spacing: -0.01em; color: var(--ds-text); font-size: var(--ds-fs-lg); font-weight: 800; margin: 0; }
+.ds-note { margin: 0; font-size: var(--ds-fs-sm); font-weight: 600; color: var(--ds-text-2); }
+.ds-badge .material-icons { font-size: 15px; }
+.ds-badge--legacy { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ds-text-3); color: var(--ds-text-2); }
+
+/* Marcas de estado: forma própria para cada estado (não depende só da cor) */
+.ds-mark { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.ds-mark--taken { background: var(--ds-ok); }
+.ds-mark--not_taken { width: 12px; height: 4px; border-radius: 2px; background: var(--ds-cinza-ponto); margin: 3px 0; }
+.ds-mark--legacy_unverified { border-radius: 2px; width: 9px; height: 9px; box-shadow: inset 0 0 0 1.5px var(--ds-text-3); }
+.ds-mark--pending { box-shadow: inset 0 0 0 2px var(--ds-brand); }
+
+/* Mês */
+.ds-month { display: flex; flex-direction: column; gap: var(--ds-s3); padding: var(--ds-s4) var(--ds-s2) var(--ds-s4); }
+.ds-month__head { padding: 0 var(--ds-s2); }
+.ds-page .cal-nav.ds-iconbtn { background: var(--ds-surface-2); color: var(--ds-text); }
+.ds-page .cal-nav.ds-iconbtn:hover { background: var(--ds-surface-3); }
+.ds-month__title { margin: 0; font-size: var(--ds-fs-xl); font-weight: 800; letter-spacing: -0.015em; color: var(--ds-text); }
+.ds-page .cal-grid { width: 100%; border-collapse: separate; border-spacing: 2px 4px; table-layout: fixed; }
+.ds-page .cal-grid th { font-size: var(--ds-fs-xs); font-weight: 700; color: var(--ds-text-2); padding: 0 0 4px; }
+.ds-page .cal-day { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; min-height: 52px; padding: 4px 0; border-radius: 12px; border: 0; background: transparent; color: var(--ds-text); text-decoration: none; }
+.ds-page .cal-day:hover { background: var(--ds-surface-2); }
+.ds-page .cal-day__n { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: var(--ds-fs-sm); font-weight: 700; line-height: 1; }
+.ds-page .cal-cell--out .cal-day { opacity: 1; }
+.ds-page .cal-cell--out .cal-day__n { color: var(--ds-text-3); font-weight: 600; }
+.ds-page .cal-cell--today .cal-day { border: 0; }
+.ds-page .cal-cell--today .cal-day__n { box-shadow: inset 0 0 0 2px var(--ds-brand); font-weight: 800; }
+.ds-page .cal-cell--sel .cal-day { background: var(--ds-brand-soft); color: var(--ds-text); border: 0; }
+.ds-page .cal-cell--sel .cal-day__n { background: var(--ds-brand); color: var(--ds-on-brand); font-weight: 800; box-shadow: none; }
+.ds-page .cal-day__marks { display: flex; align-items: center; gap: 3px; min-height: 10px; flex-wrap: wrap; justify-content: center; }
+.ds-page .cal-dot { width: 8px; height: 8px; }
+.ds-page .cal-dot.ds-mark--not_taken { width: 10px; height: 3px; margin: 2.5px 0; }
+.ds-page .cal-dot.ds-mark--legacy_unverified { width: 7px; height: 7px; }
+.ds-legend { list-style: none; margin: 0; padding: var(--ds-s3) var(--ds-s2) 0; border-top: 1px solid var(--ds-border); display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.ds-legend li { display: inline-flex; align-items: center; gap: 6px; font-size: var(--ds-fs-xs); font-weight: 700; color: var(--ds-text-2); }
+.ds-month__today { align-self: flex-start; margin-left: var(--ds-s2); }
+
+/* Dia escolhido e registos */
+.ds-day { gap: var(--ds-s3); }
+.ds-day .ds-h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ds-day__sub { margin: var(--ds-s2) 0 0; }
+.ds-recs, .ds-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ds-s2); }
+.ds-page .ds-rec { display: grid; grid-template-columns: 3.3rem 12px minmax(0, 1fr); gap: 10px; align-items: start; padding: 12px 14px; background: var(--ds-surface); border: 1px solid var(--ds-border); border-left: 1px solid var(--ds-border); border-radius: 16px; box-shadow: var(--ds-shadow-1); color: var(--ds-text); }
+.dark .ds-page .ds-rec { border-color: transparent; }
+.ds-page .ds-rec--legacy_unverified { background: var(--ds-surface-2); box-shadow: none; border-style: dashed; border-color: var(--ds-border); }
+.ds-rec__time { display: flex; flex-direction: column; font-size: var(--ds-fs-md); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.2; min-width: 0; }
+.ds-rec__timel { font-size: var(--ds-fs-xs); font-weight: 600; color: var(--ds-text-2); }
+.ds-rec__mark { margin-top: 6px; }
+.ds-rec__mark.ds-mark--not_taken { margin-top: 9px; }
+.ds-rec__main { min-width: 0; display: block; }
+.ds-rec__name { font-size: var(--ds-fs-md); font-weight: 800; overflow-wrap: anywhere; }
+.ds-rec__dose { font-size: var(--ds-fs-sm); font-weight: 600; color: var(--ds-text-2); }
+.ds-page .ds-rec__status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; font-size: var(--ds-fs-xs); color: var(--ds-text-2); }
+.ds-rec__meta { font-size: var(--ds-fs-xs); font-weight: 600; color: var(--ds-text-2); }
+
+/* Resumo da semana: só contagens */
+.ds-week { display: flex; flex-direction: column; gap: var(--ds-s3); padding: var(--ds-s4); }
+.ds-weekstats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap: var(--ds-s2); }
+.ds-weekstat { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 12px; border-radius: var(--ds-r-inner); background: var(--ds-surface-2); }
+.ds-weekstat__n { font-size: var(--ds-fs-2xl); font-weight: 800; line-height: 1; }
+.ds-weekstat--taken .ds-weekstat__n { color: var(--ds-ok-strong); }
+.ds-weekstat__l { font-size: var(--ds-fs-xs); font-weight: 700; color: var(--ds-text-2); }
+
+/* Histórico: linha temporal por dia */
+.ds-history { display: flex; flex-direction: column; gap: var(--ds-s6); }
+.ds-histday { display: flex; flex-direction: column; gap: var(--ds-s2); }
+.ds-timeline .ds-rec { position: relative; }
+.ds-timeline .ds-rec:not(:last-child)::after { content: ""; position: absolute; left: calc(14px + 3.3rem + 10px + 5px); top: 24px; bottom: -14px; width: 2px; background: var(--ds-border); z-index: 1; }
+.ds-timeline .ds-rec__mark { position: relative; z-index: 2; }
+.ds-historico .ds-chips { margin-top: var(--ds-s1); }
