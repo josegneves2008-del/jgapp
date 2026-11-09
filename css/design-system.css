@@ -608,3 +608,92 @@ html:has(body.ds-screen.dark) { background: #121016; }
 .ds-month__note { margin: 0; padding: 0 var(--ds-s2); }
 @media (max-width: 359px) { .ds-page .ds-month__note { padding: 0 var(--ds-s3); } }
 .ds-histday h2:focus-visible { outline-offset: 4px; border-radius: 6px; }
+
+/* =====================================================================
+   FASE 4 — Relatório de Medicação
+   O documento é sempre uma "folha" clara (também no tema escuro), como fica no papel.
+   ===================================================================== */
+.report-intro { display: flex; flex-direction: column; gap: var(--ds-s3); padding: var(--ds-s5) var(--ds-s4); }
+.report-include { display: flex; flex-direction: column; gap: 8px; }
+.report-include .ds-help, .report-toolbar .ds-help { margin: 0; }
+.report-toolbar { display: flex; flex-direction: column; gap: 8px; }
+.report-preview { display: flex; flex-direction: column; gap: var(--ds-s2); }
+.report-preview > .ds-help { margin: 0; }
+
+.ds-page .report { --r-ink: #1f1b2d; --r-ink-2: #4a4659; --r-line: #d9d6e3; --r-brand: #4f3d8c; --r-soft: #f3f1f9;
+  background: #fff; color: var(--r-ink); border: 1px solid var(--r-line); border-radius: 16px; padding: 22px 18px; font-family: var(--ds-font); font-size: 15px; line-height: 1.45;
+  box-shadow: 0 1px 2px rgba(31, 27, 45, .06), 0 8px 24px rgba(31, 27, 45, .08); }
+.dark .ds-page .report { border-color: transparent; box-shadow: none; }
+.ds-page .report-head { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding-bottom: 12px; border-bottom: 2px solid var(--r-brand); }
+.report-brandrow { display: flex; align-items: center; gap: 8px; }
+.report-logo { width: 130px; height: 27px; object-fit: cover; object-position: center; display: block; } /* mesmo recorte do logótipo da barra de topo */
+.ds-page .report-brand { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: 0; text-transform: none; color: var(--r-brand); }
+.ds-page .report-title { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.015em; line-height: 1.2; color: var(--r-ink); }
+.ds-page .report-meta { margin: 4px 0 0; font-size: 13px; text-align: left; color: var(--r-ink-2); }
+.report-purpose { margin: 12px 0 0; font-size: 14px; color: var(--r-ink-2); }
+.report-person { display: flex; align-items: flex-end; gap: 8px; margin: 12px 0 0; font-size: 14px; font-weight: 700; color: var(--r-ink); }
+.report-blank { flex: 1; max-width: 22rem; border-bottom: 1px solid var(--r-ink-2); height: 1.2em; }
+.ds-page .report-disclaimer { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: #fdf1dc; border: 1px solid #e9c98d; color: #5c3600; font-size: 13.5px; }
+.report-summary { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; color: var(--r-ink-2); }
+.report-summary strong { font-size: 17px; color: var(--r-ink); margin-right: 4px; }
+
+/* Ecrã: cada medicamento é uma ficha (a tabela vira blocos com rótulos) */
+.ds-page .report-table { width: 100%; margin-top: 16px; border-collapse: collapse; font-size: 14px; }
+.ds-page .report-table thead { display: none; }
+.ds-page .report-table, .ds-page .report-table tbody, .ds-page .report-table tr, .ds-page .report-table th, .ds-page .report-table td { display: block; width: 100%; box-sizing: border-box; }
+.ds-page .report-table tr { border: 1px solid var(--r-line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
+.ds-page .report-table th, .ds-page .report-table td { border: 0; padding: 6px 0; text-align: left; vertical-align: top; font-weight: 400; color: var(--r-ink); }
+.ds-page .report-table tbody th { padding-top: 0; padding-bottom: 8px; border-bottom: 1px solid var(--r-line); margin-bottom: 4px; }
+.ds-page .report-table td::before { content: attr(data-label); display: block; font-size: 12.5px; font-weight: 800; color: var(--r-brand); margin-bottom: 2px; }
+.ds-page .report-name { display: block; font-size: 17px; font-weight: 800; line-height: 1.25; color: var(--r-ink); overflow-wrap: anywhere; }
+.ds-page .report-dose { display: inline; font-size: 14px; font-weight: 700; color: var(--r-ink-2); margin-right: 8px; }
+.ds-page .report-sub { display: block; margin-top: 2px; font-size: 13.5px; color: var(--r-ink-2); }
+.report-state { display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 700; border: 1px solid var(--r-line); color: var(--r-ink-2); }
+.report-state--on { border-color: #a9d3bd; color: #1f5c41; background: #e8f4ee; }
+.report-line { display: block; font-size: 13.5px; color: var(--r-ink); overflow-wrap: anywhere; }
+.report-k { font-weight: 700; color: var(--r-ink-2); }
+.ds-page .report-notes { font-style: normal; color: var(--r-ink); margin-top: 0; font-size: 13.5px; }
+.report-times, .report-strong { display: block; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ds-page .report-na { color: #6a6679; font-size: 13.5px; }
+.report-warn { color: #7a4800; font-weight: 700; }
+.report-alert { color: #a8201a; font-weight: 700; }
+.ds-page .report-row--inactive { color: var(--r-ink); }
+.ds-page .report-row--inactive .report-name { color: var(--r-ink-2); }
+.report-empty { margin: 16px 0 0; font-size: 15px; color: var(--r-ink-2); }
+.ds-page .report-foot { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--r-line); font-size: 13px; color: var(--r-ink-2); }
+.report-foot__note { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--r-soft); color: var(--r-ink); font-weight: 700; font-size: 13.5px; }
+.report-foot__legend { margin: 8px 0 0; }
+
+/* Impressão / PDF: A4, só o documento, sem fundos decorativos; cabeçalho da tabela em cada página, fichas sem cortes */
+@media print {
+  @page { size: A4; margin: 14mm 13mm 16mm;
+    @bottom-left { content: "DailyMed · Relatório Pessoal de Medicação · não é uma prescrição"; font-family: Manrope, Arial, sans-serif; font-size: 7.5pt; color: #555; }
+    @bottom-right { content: "Página " counter(page) " de " counter(pages); font-family: Manrope, Arial, sans-serif; font-size: 7.5pt; color: #555; } }
+  html, body.ds-screen, body.ds-screen.dark { background: #fff !important; margin: 0 !important; }
+  body.ds-screen .ds-main { padding: 0 !important; gap: 0 !important; }
+  body.ds-screen .ds-topbar, body.ds-screen .no-print, body.ds-screen .report-toolbar, body.ds-screen .fab, body.ds-screen #fab-root { display: none !important; }
+  .ds-page .report { border: 0 !important; border-radius: 0; padding: 0; box-shadow: none !important; font-size: 10pt; }
+  .ds-page .report-head { flex-direction: row; justify-content: space-between; align-items: flex-end; }
+  .report-headmain { text-align: right; }
+  .ds-page .report-title { font-size: 16pt; }
+  .ds-page .report-meta { font-size: 8.5pt; }
+  .report-purpose, .report-person, .report-summary { font-size: 9.5pt; }
+  .ds-page .report-disclaimer { font-size: 9pt; background: #fff !important; border: 1px solid #b88a3a; color: #3d2400; }
+  .ds-page .report-table { display: table !important; table-layout: fixed; font-size: 9pt; margin-top: 10px; }
+  .ds-page .report-table thead { display: table-header-group !important; }
+  .ds-page .report-table tbody { display: table-row-group !important; }
+  .ds-page .report-table tr { display: table-row !important; border: 0; border-radius: 0; padding: 0; margin: 0; break-inside: avoid; page-break-inside: avoid; }
+  .ds-page .report-table th, .ds-page .report-table td { display: table-cell !important; width: auto; padding: 6px 6px 7px; border-bottom: 1px solid #bbb !important; }
+  .ds-page .report-table thead th { font-size: 8pt; font-weight: 800; text-transform: none; letter-spacing: 0; color: #333; border-bottom: 1.5pt solid #4f3d8c !important; padding-bottom: 4px; }
+  .ds-page .report-table thead th:nth-child(1) { width: 26%; } .ds-page .report-table thead th:nth-child(2) { width: 29%; }
+  .ds-page .report-table thead th:nth-child(3) { width: 16%; } .ds-page .report-table thead th:nth-child(4) { width: 15%; } .ds-page .report-table thead th:nth-child(5) { width: 14%; }
+  .ds-page .report-table th, .ds-page .report-table td { white-space: normal !important; overflow-wrap: break-word; } /* nada é cortado: as colunas quebram linha */
+  .ds-page .report-table tbody th { margin: 0; }
+  .ds-page .report-table td::before { content: none !important; }
+  .ds-page .report-name { font-size: 10.5pt; }
+  .ds-page .report-dose, .ds-page .report-sub, .report-line, .ds-page .report-notes, .ds-page .report-na { font-size: 8.5pt; }
+  .report-state { font-size: 7.5pt; background: #fff !important; }
+  .report-foot__note { background: #fff !important; border: 1px solid #999; font-size: 9pt; }
+  .ds-page .report-foot { font-size: 8pt; break-inside: avoid; }
+  .report-head, .report-disclaimer { break-inside: avoid; }
+}

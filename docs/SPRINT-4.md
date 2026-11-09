@@ -238,3 +238,62 @@ Resultado: 44,3 × 54 px a 320 e a 360 px, 47,1 px a 340 px e 46,4 px a 375 px, 
 - a 320, 340 e 360 px: sem sobreposição, números a 14 px, legenda e nota visíveis, e tocar na borda de um dia escolhe esse dia;
 - a nota está sempre visível;
 - o foco passa para o primeiro dia novo depois de "Mostrar dias anteriores".
+
+# Fase 4: Relatório de Medicação
+
+O relatório do Sprint 3 foi melhorado, sem criar outro. A rota continua a ser `#relatorio` e os dados continuam a vir só de `DMInsights.reportData`. Acrescentei a essa função, sem mudar o que já devolvia:
+- `manufacturer`, `category` e `indication`;
+- `schedules` (os horários de cada lembrete ativo com as datas de início e de fim);
+- `amountPerDose` (da configuração de stock da v2).
+
+Não foram alterados `v2-core.js`, `v2-store.js`, o formato dos dados, a migração nem o stock. Nada é gravado, enviado ou deduzido.
+
+## Página
+- Título "Relatório de Medicação" e uma explicação curta.
+- Um cartão com o número de medicamentos incluídos (ativos e inativos), a data e hora da geração e a indicação de que nada sai do dispositivo.
+- Escolha opcional "Todos" ou "Só ativos", explicada. Não grava nada e o endereço só leva `?incluir=ativos`.
+- Botão "Imprimir / Guardar como PDF" (só imprime quando se carrega) e a dica "escolhe Guardar como PDF".
+- **Pré-visualização:** o documento numa folha branca, também no tema escuro, porque é assim no papel. No ecrã cada medicamento aparece como uma ficha com rótulos.
+
+## Documento
+- **Cabeçalho:** logótipo, "Relatório Pessoal de Medicação", data e hora, versão do relatório (2) e versão dos dados da app.
+- **Finalidade e nome:** uma frase sobre a finalidade e um campo "Nome" em branco, para escrever à mão (a app não guarda nomes).
+- **Notas:** a nota curta de sempre no início e a nota completa no rodapé.
+- **Resumo:** só contagens (ativos, inativos, com stock configurado ou, em v1, com quantidade registada).
+- **Ficha de cada medicamento:**
+  - nome, dosagem, estado, substância ativa, fabricante e categoria;
+  - utilização: posologia, indicação e notas;
+  - horários com datas;
+  - stock com unidade e quantidade por toma, ou "Não configurado";
+  - validade com "Expira em breve" ou "Expirado".
+  - Campos sem informação não aparecem. Quando não há nada, aparece "Sem informação registada", "Sem lembretes ativos" ou "Sem data".
+
+## Impressão e PDF
+- `@media print`:
+  - A4 com margens de 14/13/16 mm;
+  - mostra só o documento: sem barra, topo, botões, "+" nem avisos;
+  - fundo branco também no tema escuro e sem sombras;
+  - tabela de 5 colunas com o cabeçalho repetido em cada página;
+  - linhas com `break-inside: avoid`, para nenhuma ficha ficar partida.
+- Rodapé em cada página com "DailyMed · Relatório Pessoal de Medicação · não é uma prescrição" e "Página X de Y".
+- Verificado com o PDF real do Chromium:
+  - 3 medicamentos cabem em 1 página A4 (595 × 842 pt);
+  - 12 medicamentos ocupam 2 páginas, com o cabeçalho da tabela em ambas e as fichas inteiras (conferido com `pdftotext` página a página).
+
+## Testes
+- `tests/sprint4-report.test.js` (Vitest, 3 testes): os campos novos e que a função não altera os dados recebidos.
+- `tests/browser/sprint4-relatorio.e2e.js` (47 verificações) cobre:
+  - a página, o conteúdo e os campos em falta;
+  - os medicamentos ativos e inativos, o stock configurado e não configurado, as datas, os horários e as notas;
+  - a seleção, a pré-visualização e o botão de imprimir (incluindo com teclado);
+  - a impressão no tema escuro e o PDF A4 com 3 e com 12 medicamentos;
+  - v1, sem medicamentos e um só medicamento;
+  - que não há pedidos externos e que nada é alterado;
+  - 320 px, iPhone SE, Pixel 7 e desktop nos dois temas.
+- O teste da fase 1 deixou de ter `#relatorio` na lista de páginas por redesenhar.
+- Correção num teste do Sprint 3: antes de chamar `p.pdf()`, o teste voltava ao modo de ecrã, por isso o PDF era gerado com os estilos do ecrã e não com os de impressão. Com o ecrã redesenhado isso dava 3 páginas, que nenhum utilizador vê ao imprimir. Agora o PDF é gerado em modo de impressão, como no browser, e a verificação é a mesma: A4 e 1 página para 3 medicamentos.
+
+## Limitações
+- O "Página X de Y" no rodapé usa as margens de página do CSS. Funciona no Chrome e no Edge; noutros browsers o rodapé pode não aparecer, mas o documento imprime igual.
+- A pré-visualização no telemóvel mostra fichas e não a tabela A4, porque a tabela não caberia no ecrã. A tabela só aparece na impressão e no PDF.
+- O relatório não inclui fotografias dos medicamentos, para ser leve e não gastar tinta.

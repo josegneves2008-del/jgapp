@@ -6,7 +6,7 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:browser": "node tests/browser/sprint2.e2e.js && node tests/browser/sprint3.e2e.js && node tests/browser/sprint4.e2e.js && node tests/browser/sprint4-lembretes.e2e.js && node tests/browser/sprint4-calendario.e2e.js",
+    "test:browser": "node tests/browser/sprint2.e2e.js && node tests/browser/sprint3.e2e.js && node tests/browser/sprint4.e2e.js && node tests/browser/sprint4-lembretes.e2e.js && node tests/browser/sprint4-calendario.e2e.js && node tests/browser/sprint4-relatorio.e2e.js",
     "test:etapa1": "node tests/browser/run-etapa1.js",
     "test:all": "npm test && npm run test:browser && npm run test:etapa1",
     "browsers": "playwright install chromium",
@@ -14,7 +14,8 @@
     "test:browser:sprint3": "node tests/browser/sprint3.e2e.js",
     "test:browser:sprint4": "node tests/browser/sprint4.e2e.js",
     "test:browser:sprint4-lembretes": "node tests/browser/sprint4-lembretes.e2e.js",
-    "test:browser:sprint4-calendario": "node tests/browser/sprint4-calendario.e2e.js"
+    "test:browser:sprint4-calendario": "node tests/browser/sprint4-calendario.e2e.js",
+    "test:browser:sprint4-relatorio": "node tests/browser/sprint4-relatorio.e2e.js"
   },
   "devDependencies": {
     "playwright": "1.63.0",

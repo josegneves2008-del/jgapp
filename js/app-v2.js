@@ -397,34 +397,85 @@ var V2UI = (function () {
   }
 
   // ---------- relatório de medicação ----------
-  function viewReport() {
+  /**
+   * Relatório de Medicação (v1 e v2). Os dados vêm só de DMInsights.reportData (a mesma fonte do Sprint 3);
+   * nada é gravado, enviado ou deduzido. Campos sem informação não aparecem.
+   */
+  function viewReport(params) {
+    params = params || {};
     var s = isV2() ? st() : null;
     var data = DMInsights.reportData(getMedications(), getReminders(), s, new Date());
+    var onlyActive = params.incluir === 'ativos';
+    var rowsAll = data.rows, rowsShown = onlyActive ? rowsAll.filter(function (r) { return r.active; }) : rowsAll;
+    var nActive = data.activeCount, nInactive = rowsAll.length - nActive;
+    var nStock = rowsShown.filter(function (r) { return r.stock; }).length;
     var gen = new Date(data.generatedAt);
     var genTxt = gen.toLocaleDateString('pt-PT', { day: '2-digit', month: 'long', year: 'numeric' }) + ', ' + gen.toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' });
-    var dash = '<span class="report-na">—</span>';
-    var rows = data.rows.map(function (r) {
+    var line = function (label, value, cls) { return value ? '<span class="report-line' + (cls ? ' ' + cls : '') + '"><span class="report-k">' + label + ':</span> ' + esc(value) + '</span>' : ''; };
+    var none = '<span class="report-na">Sem informação registada</span>';
+    var period = function (sc) {
+      if (sc.startDate && sc.endDate) return fmtDayPt(sc.startDate) + ' a ' + fmtDayPt(sc.endDate);
+      if (sc.startDate) return 'desde ' + fmtDayPt(sc.startDate);
+      if (sc.endDate) return 'até ' + fmtDayPt(sc.endDate);
+      return '';
+    };
+    var rows = rowsShown.map(function (r) {
       var exp = r.expiryDate ? formatDateYMD(r.expiryDate) : null;
+      var v = r.expiryDate ? getValidityStatus(r.expiryDate).type : null;
+      var use = line('Posologia', r.posology) + line('Indicação', r.indication) + (r.notes ? line('Notas', cleanNotesFromLegacy(r.notes), 'report-notes') : '');
+      var sched = r.times.length ? '<span class="report-times">' + esc(r.times.join(' · ')) + '</span>' + r.schedules.map(function (sc) {
+        var pd = period(sc); if (!pd) return '';
+        return '<span class="report-line">' + (r.schedules.length > 1 ? esc(sc.times.join(' · ')) + ': ' : '') + esc(pd) + '</span>';
+      }).join('') : '<span class="report-na">Sem lembretes ativos</span>';
+      var stockTxt = r.stock ? '<span class="report-strong">' + esc(num(r.stock.quantity) + ' ' + (r.stock.unit === 'unidades' ? 'unidades' : unitLabel(r.stock.unit, r.stock.quantity))) + '</span>' + (r.stock.toConfirm ? '<span class="report-line report-warn">Stock por confirmar</span>' : '') +
+        (r.amountPerDose != null && r.stock.unit !== 'unidades' ? '<span class="report-line">' + esc(num(r.amountPerDose) + ' ' + unitLabel(r.stock.unit, r.amountPerDose)) + ' por toma</span>' : '')
+        : '<span class="report-na">Não configurado</span>';
       return '<tr class="report-row' + (r.active ? '' : ' report-row--inactive') + '" data-med="' + esc(r.id) + '">' +
-        '<th scope="row"><span class="report-name">' + esc(r.name) + '</span>' + (r.dosage ? '<span class="report-dose">' + esc(r.dosage) + '</span>' : '') + (r.substance ? '<span class="report-sub">' + esc(r.substance) + '</span>' : '') + '</th>' +
-        '<td data-label="Posologia / instruções">' + (r.posology ? esc(r.posology) : dash) + (r.notes ? '<span class="report-notes">' + esc(cleanNotesFromLegacy(r.notes)) + '</span>' : '') + '</td>' +
-        '<td data-label="Horários">' + (r.times.length ? esc(r.times.join(' · ')) : dash) + '</td>' +
-        '<td data-label="Estado">' + (r.active ? 'Ativo' : 'Inativo') + '</td>' +
-        '<td data-label="Stock">' + (r.stock ? esc(num(r.stock.quantity) + ' ' + (r.stock.unit === 'unidades' ? 'unidades' : unitLabel(r.stock.unit, r.stock.quantity))) + (r.stock.toConfirm ? ' (por confirmar)' : '') : dash) + '</td>' +
-        '<td data-label="Validade">' + (exp ? esc(exp) : dash) + '</td></tr>';
+        '<th scope="row" data-label="Medicamento"><span class="report-name">' + esc(r.name) + '</span>' + (r.dosage ? '<span class="report-dose">' + esc(r.dosage) + '</span>' : '') +
+        '<span class="report-state report-state--' + (r.active ? 'on' : 'off') + '">' + (r.active ? 'Ativo' : 'Inativo') + '</span>' +
+        (r.substance ? '<span class="report-sub">' + esc(r.substance) + '</span>' : '') + line('Fabricante', r.manufacturer) + line('Categoria', r.category) + '</th>' +
+        '<td data-label="Utilização">' + (use || none) + '</td>' +
+        '<td data-label="Horários">' + sched + '</td>' +
+        '<td data-label="Stock">' + stockTxt + '</td>' +
+        '<td data-label="Validade">' + (exp ? '<span class="report-strong">' + esc(exp) + '</span>' + (v === 'expired' ? '<span class="report-line report-alert">Expirado</span>' : v === 'soon' ? '<span class="report-line report-warn">Expira em breve</span>' : '') : '<span class="report-na">Sem data</span>') + '</td></tr>';
     }).join('');
-    return pageHeader('Relatório de Medicação', '#home') +
-      '<main class="app-main space-y-4 bg-white">' +
-      '<div class="report-toolbar no-print"><button type="button" class="btn-primary w-full" id="btn-print-report" data-action="print-report"><span class="material-icons" aria-hidden="true">print</span> Imprimir / Guardar como PDF</button>' +
-      '<p class="text-xs text-on-surface-variant">O relatório é gerado neste dispositivo. Nada é enviado para servidores.</p></div>' +
-      '<article class="report" id="report" aria-labelledby="report-title">' +
-      '<header class="report-head"><div><p class="report-brand">DailyMed</p><h1 class="report-title" id="report-title">Relatório de Medicação</h1></div>' +
-      '<p class="report-meta">Gerado em <time id="report-generated" datetime="' + esc(data.generatedAt) + '">' + esc(genTxt) + '</time><br>' + data.rows.length + ' medicamento(s), ' + data.activeCount + ' ativo(s)</p></header>' +
+    var chip = function (key, label, n) {
+      var on = (key === 'ativos') === onlyActive;
+      return '<a href="#relatorio' + (key === 'ativos' ? '?incluir=ativos' : '') + '" class="ds-chip" id="report-include-' + key + '" data-replace="1"' + (on ? ' aria-current="true"' : '') + '>' + label + ' (' + n + ')</a>';
+    };
+    var emptyDoc = !rowsAll.length ? '<p class="report-empty" id="report-empty">Ainda não há medicamentos registados.</p>'
+      : '<p class="report-empty" id="report-empty">Não há medicamentos ativos. Escolhe "Todos" para incluir os inativos.</p>';
+    var intro = '<section class="ds-card report-intro no-print" aria-labelledby="report-intro-title">' +
+      '<h2 class="ds-h3" id="report-intro-title">' + rowsShown.length + (rowsShown.length === 1 ? ' medicamento incluído' : ' medicamentos incluídos') + '</h2>' +
+      '<p class="ds-note" id="report-intro-meta">' + nActive + (nActive === 1 ? ' ativo' : ' ativos') + ' · ' + nInactive + (nInactive === 1 ? ' inativo' : ' inativos') + '. Gerado agora, ' + esc(genTxt) + ', neste dispositivo: nada é enviado para a internet.</p>' +
+      (rowsAll.length ? '<div class="report-include"><p class="ds-label" id="report-include-label">Incluir</p><nav class="ds-chips" aria-labelledby="report-include-label">' + chip('todos', 'Todos', rowsAll.length) + chip('ativos', 'Só ativos', nActive) + '</nav>' +
+        '<p class="ds-help">' + (onlyActive ? 'Os medicamentos inativos ficam de fora deste documento. Os dados da app não mudam.' : 'Inclui os inativos, marcados como "Inativo". Os medicamentos removidos não aparecem.') + '</p></div>' : '') +
+      (rowsShown.length ? '<div class="report-toolbar"><button type="button" class="ds-btn ds-btn--primary ds-btn--block ds-btn--lg" id="btn-print-report" data-action="print-report"><span class="material-icons" aria-hidden="true">print</span>Imprimir / Guardar como PDF</button>' +
+        '<p class="ds-help">No ecrã de impressão, escolhe "Guardar como PDF" no destino para ficares com um ficheiro.</p></div>'
+        : '<a href="#medicacao-adicionar" class="ds-btn ds-btn--secondary ds-btn--block">Adicionar medicamento</a>') +
+      '</section>';
+    var doc = '<article class="report" id="report" aria-labelledby="report-title">' +
+      '<header class="report-head"><div class="report-brandrow"><img src="logo.png" alt="DailyMed" class="report-logo" /></div>' +
+      '<div class="report-headmain"><h2 class="report-title" id="report-title">Relatório Pessoal de Medicação</h2>' +
+      '<p class="report-meta">Gerado em <time id="report-generated" datetime="' + esc(data.generatedAt) + '">' + esc(genTxt) + '</time> · Versão do relatório: 2 · Dados da app: versão ' + (s ? '2' : '1') + '</p></div></header>' +
+      '<p class="report-purpose">Compilação informativa dos medicamentos, horários e notas que a pessoa registou na app DailyMed.</p>' +
+      '<p class="report-person">Nome: <span class="report-blank" aria-label="espaço para escrever o nome à mão"></span></p>' +
       '<p class="report-disclaimer" id="report-disclaimer"><strong>Informação introduzida pelo utilizador. Deve ser confirmada com um profissional de saúde.</strong> Este documento não é uma receita, prescrição ou recomendação médica.</p>' +
-      (data.rows.length ? '<table class="report-table" id="report-table"><thead><tr><th scope="col">Medicamento</th><th scope="col">Posologia / instruções</th><th scope="col">Horários</th><th scope="col">Estado</th><th scope="col">Stock</th><th scope="col">Validade</th></tr></thead><tbody>' + rows + '</tbody></table>'
-        : '<p id="report-empty">Ainda não há medicamentos registados.</p>') +
-      '<footer class="report-foot">Posologia, horários e notas tal como foram escritos na app. "—" = sem informação.</footer>' +
-      '</article></main>';
+      (rowsShown.length ? (function () { var a1 = rowsShown.filter(function (r) { return r.active; }).length, i1 = rowsShown.length - a1;
+        return '<ul class="report-summary" id="report-summary" aria-label="Resumo"><li><strong>' + a1 + '</strong> ' + (a1 === 1 ? 'ativo' : 'ativos') + '</li><li><strong>' + i1 + '</strong> ' + (i1 === 1 ? 'inativo' : 'inativos') + '</li><li><strong>' + nStock + '</strong> com ' + (s ? 'stock configurado' : 'quantidade registada') + '</li></ul>'; })() : '') +
+      (rowsShown.length ? '<table class="report-table" id="report-table"><thead><tr><th scope="col">Medicamento</th><th scope="col">Utilização</th><th scope="col">Horários</th><th scope="col">Stock</th><th scope="col">Validade</th></tr></thead><tbody>' + rows + '</tbody></table>' : emptyDoc) +
+      '<footer class="report-foot" id="report-foot"><p class="report-foot__note">Informação introduzida pelo utilizador. Este documento não constitui uma prescrição médica nem substitui a orientação de um profissional de saúde. Confirma sempre a medicação, posologia e horários com um profissional de saúde.</p>' +
+      '<p class="report-foot__legend">Posologia, indicação, horários e notas tal como foram escritos na app. Os campos sem informação não são mostrados.</p></footer>' +
+      '</article>';
+    return '<div class="ds-page ds-relatorio">' +
+      '<header class="ds-topbar subpage-header"><button type="button" class="back-btn ds-iconbtn" data-back="#home" aria-label="Voltar"><span class="material-icons" aria-hidden="true">arrow_back</span></button>' +
+      '<img src="logo.png" alt="DailyMed" class="ds-topbar__logo" /><span class="ds-topbar__spacer" aria-hidden="true"></span></header>' +
+      '<main class="ds-main">' +
+      '<div class="ds-pagehead no-print"><h1 class="ds-greeting">Relatório de Medicação</h1><p class="ds-subtitle">Uma compilação dos dados que registaste, para consultares, imprimires ou mostrares a um profissional de saúde.</p></div>' +
+      intro +
+      '<section class="report-preview" aria-labelledby="report-preview-title"><h2 class="ds-h3 no-print" id="report-preview-title">Pré-visualização</h2>' +
+      '<p class="ds-help no-print">Assim fica o documento. No papel, os medicamentos ficam numa tabela A4 com o cabeçalho repetido em cada página.</p>' + doc + '</section>' +
+      '</main></div>';
   }
 
   /** Estado de um lembrete para mostrar (não altera nada): desativado, agendado, terminado ou ativo. */

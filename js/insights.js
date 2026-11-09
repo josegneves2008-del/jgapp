@@ -123,13 +123,17 @@
    */
   function reportData(meds, reminders, st, now) {
     var rows = (meds || []).map(function (m) {
-      var times = [];
+      var times = [], schedules = [];
       (reminders || []).forEach(function (r) {
         if (!r.isActive || r.medicationId !== m.id) return;
-        (r.times && r.times.length ? r.times : (r.time ? [r.time] : [])).forEach(function (t) { if (times.indexOf(t) === -1) times.push(t); });
+        var rt = (r.times && r.times.length ? r.times : (r.time ? [r.time] : [])).slice().sort();
+        rt.forEach(function (t) { if (times.indexOf(t) === -1) times.push(t); });
+        // Sprint 4: horários de cada lembrete ativo com as datas, tal como foram configurados (nada é deduzido)
+        if (rt.length) schedules.push({ times: rt, startDate: r.startDate || null, endDate: r.endDate || null });
       });
       times.sort();
-      var stock = null;
+      var stock = null, amountPerDose = null;
+      if (st && st.stockConfig && st.stockConfig[m.id] && st.stockConfig[m.id].amountPerDose != null) amountPerDose = st.stockConfig[m.id].amountPerDose;
       if (st && st.stockConfig && st.stockConfig[m.id] && global.DailyMedV2) {
         var bal = global.DailyMedV2.stockBalance(st, m.id);
         if (bal !== null) stock = { quantity: bal, unit: st.stockConfig[m.id].unit, toConfirm: global.DailyMedV2.openIssues(st, m.id).length > 0 };
@@ -140,6 +144,8 @@
       return {
         id: m.id, name: clean(m.name) || 'Medicamento', dosage: clean(m.dosage), substance: clean(m.substance),
         posology: clean(m.posology), notes: clean(m.notes), times: times, active: !!m.isActive, stock: stock, expiryDate: clean(m.expiryDate),
+        manufacturer: clean(m.manufacturer), category: clean(m.category), indication: clean(m.indication),
+        schedules: schedules, amountPerDose: amountPerDose,
       };
     });
     rows.sort(function (a, b) { return (b.active ? 1 : 0) - (a.active ? 1 : 0) || a.name.localeCompare(b.name, 'pt'); });

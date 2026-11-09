@@ -1408,7 +1408,7 @@ const ROUTES = {
   'medicacao-stock': function (params) { return V2UI.isV2() ? V2UI.viewStock(params) : viewMedicacaoDetalhes(params); },
   'atualizar-dados': function () { return V2UI.viewMigration(); },
   calendario: function (params) { return V2UI.viewCalendar(params); },
-  relatorio: function () { return V2UI.viewReport(); },
+  relatorio: function (params) { return V2UI.viewReport(params); },
 };
 
 function pageHeader(title, backHref) {

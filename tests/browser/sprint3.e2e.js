@@ -401,8 +401,10 @@ async function main() {
       toolbar: getComputedStyle(document.querySelector('.report-toolbar')).display, fab: document.getElementById('fab-root') ? getComputedStyle(document.getElementById('fab-root')).display : 'none',
       report: getComputedStyle(document.getElementById('report')).display, thead: getComputedStyle(document.querySelector('#report-table thead')).display }));
     chk('impressão: sem navegação, cabeçalho, botões nem "+"; tabela com cabeçalho', vis.nav === 'none' && vis.header === 'none' && vis.toolbar === 'none' && vis.fab === 'none' && vis.report !== 'none' && vis.thead === 'table-header-group', vis);
-    await p.emulateMedia({ media: 'screen' });
+    // Sprint 4: o PDF é gerado em modo de impressão (como no browser). Antes voltava ao modo de ecrã antes de p.pdf(),
+    // o que gerava o PDF com os estilos do ecrã; com o ecrã redesenhado isso dava 3 páginas que nenhum utilizador vê.
     const pdf = await p.pdf({ format: 'A4', printBackground: true });
+    await p.emulateMedia({ media: 'screen' });
     const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
     chk('PDF real (motor de impressão do Chromium): A4, 1 página para 3 medicamentos', pdf.length > 1000 && pages === 1, { bytes: pdf.length, pages });
     if (SHOTS) fs.writeFileSync(path.join(SHOTS, 'sprint3-relatorio.pdf'), pdf);
