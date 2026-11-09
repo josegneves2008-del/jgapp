@@ -50,10 +50,10 @@ const RECYCLING_POINTS = [
 ];
 
 const DICAS_ARTIGOS = [
-  { id: 'paracetamol', title: 'Paracetamol: quando o excesso vira risco', category: 'Medicação', publishedAt: '2024-01-15', readTime: 3, image: 'dicas/imagens/paracetamol.jpg', text: 'O paracetamol é um dos medicamentos mais utilizados em todo o mundo, e não é por acaso, pois é eficaz no alívio da dor e na redução da febre, sendo frequentemente a primeira escolha para tratar sintomas como gripe, dores de cabeça ou dores musculares. No entanto, mesmo os medicamentos mais comuns merecem cuidado e utilização responsável.\n\nPara um uso seguro, é essencial respeitar a dose recomendada, sendo que a dose máxima diária para um adulto é, normalmente, de 4 gramas (4000 mg), devendo sempre seguir as indicações do médico ou do farmacêutico. É também importante evitar a duplicação de medicamentos, uma vez que muitos fármacos para a gripe ou constipações já contêm paracetamol na sua composição, o que pode levar à ingestão excessiva sem que a pessoa se aperceba.\n\nOutro aspeto fundamental é o cuidado com o consumo de álcool, pois a sua associação com o paracetamol pode aumentar significativamente o risco de danos no fígado. No caso das crianças, deve ser utilizada sempre a dose correta de acordo com o peso e a idade, preferencialmente com orientação médica.\n\nO paracetamol é seguro quando usado corretamente, mas o seu uso excessivo pode ser perigoso, podendo causar lesões hepáticas graves. Por isso, sempre que existam dúvidas ou os sintomas persistam, é fundamental procurar um profissional de saúde. Pequenas escolhas conscientes fazem toda a diferença, inclusive na forma como cuidamos da nossa saúde.' },
-  { id: 'resfriado', title: 'Constipação comum: especialistas alertam para cuidados essenciais durante a recuperação', category: 'Saúde', publishedAt: '2024-01-14', readTime: 5, image: 'dicas/imagens/resfriado.jpg', text: 'Com a mudança de temperatura, o aumento de casos de constipação comum acende um alerta para a importância de cuidados simples que aceleram a recuperação e evitam a transmissão. Diferente da gripe, a constipação costuma apresentar sintomas mais leves, como corrimento nasal, espirros e leve dor de garganta, mas ainda assim exige atenção.\n\nO pilar fundamental para o tratamento é o repouso aliado a uma hidratação constante, pois a ingestão de líquidos ajuda a manter as mucosas hidratadas e facilita a eliminação de secreções. Especialistas recomendam manter uma alimentação equilibrada, rica em vitaminas, para fortalecer o sistema imunitário enquanto o corpo combate o vírus.\n\nNo campo da prevenção, a higiene das mãos continua a ser a regra de ouro: lavar as mãos com frequência ou usar álcool-gel reduz drasticamente as hipóteses de contágio. Além disso, evitar locais fechados e sem ventilação ajuda a conter a propagação do vírus para outras pessoas.\n\nÉ importante lembrar que o uso de medicamentos deve ser feito apenas sob orientação médica, focando no alívio dos sintomas, já que o corpo precisa de tempo para recuperar naturalmente. Caso surjam sintomas mais graves, como febre persistente ou dificuldade em respirar, a recomendação é procurar uma unidade de saúde imediatamente. Cuidar de si durante uma constipação não é apenas uma questão de conforto, mas um gesto de responsabilidade para com a saúde pública.' },
-  { id: 'halitose', title: 'O segredo do hálito fresco: pequenos gestos que transformam o teu bem-estar', category: 'Saúde', publishedAt: '2024-01-13', readTime: 4, image: 'dicas/imagens/halitose.png', text: 'O mau hálito, ou halitose, é um problema comum que afeta diretamente a autoestima e as relações sociais, mas a solução pode ser mais simples do que parece. O primeiro passo essencial é manter uma higiene rigorosa, escovando os dentes com pasta de flúor pelo menos duas vezes ao dia por dois minutos e nunca esquecendo o fio dentário para remover restos de comida entre os dentes.\n\nAlém disso, a língua merece atenção especial: a limpeza da parte de trás com um raspador ou escova suave ajuda a eliminar a acumulação de bactérias que causa o mau cheiro. Manter o corpo hidratado também é fundamental, pois a água estimula o fluxo salivar necessário para neutralizar odores desagradáveis.\n\nGestos simples como mastigar pastilhas sem açúcar, evitar o tabaco e o álcool, e manter as próteses limpas fazem toda a diferença. Novas abordagens sugerem ainda que o uso de probióticos pode ajudar a equilibrar a flora oral. Se o problema persistir mesmo com esses cuidados, é importante consultar um profissional, pois a causa pode ser fisiológica ou até emocional. Afinal, cuidar da boca é cuidar de ti e da tua confiança.' },
-  { id: 'lactose', title: 'Intolerância à Lactose: o que precisa de saber', category: 'Saúde', publishedAt: '2024-01-12', readTime: 3, image: 'dicas/imagens/lactose.jpg', text: 'Sentir desconforto depois de beber leite pode ser um sinal de intolerância à lactose. Esta condição acontece quando o corpo tem dificuldade em digerir a lactose, o açúcar natural do leite. Quando a lactose não é devidamente digerida, chega intacta ao intestino grosso, onde é fermentada pelas bactérias, provocando sintomas como gases, inchaço, dor abdominal e, por vezes, diarreia. Curiosamente, cerca de 65% da população mundial apresenta algum grau de intolerância à lactose.\n\nApesar disso, é totalmente possível viver bem com esta condição. No dia a dia, pode optar por leite e derivados sem lactose, que já contêm a enzima lactase, experimentar leites vegetais como os de amêndoa, aveia, soja ou arroz, e ler atentamente os rótulos dos alimentos, uma vez que a lactose pode estar presente em produtos inesperados, como molhos ou artigos de padaria. É também importante falar com o médico ou farmacêutico antes de tomar suplementos de lactase ou fazer alterações significativas na dieta.\n\nCada pessoa tem um nível diferente de intolerância, pelo que o segredo está em conhecer o próprio corpo e encontrar o equilíbrio que melhor funciona. Com acompanhamento médico e escolhas informadas, é possível manter uma alimentação saudável, saborosa e sem desconfortos.' },
+  { id: 'paracetamol', title: 'Paracetamol: quando o excesso vira risco', category: 'Uso seguro de medicamentos', imageAlt: 'Comprimido de paracetamol de 500 mg numa embalagem blister', keywords: 'paracetamol, dor, febre, dose, fígado, álcool, crianças', publishedAt: '2024-01-15', readTime: 3, image: 'dicas/imagens/paracetamol.jpg', text: 'O paracetamol é um dos medicamentos mais utilizados em todo o mundo, e não é por acaso, pois é eficaz no alívio da dor e na redução da febre, sendo frequentemente a primeira escolha para tratar sintomas como gripe, dores de cabeça ou dores musculares. No entanto, mesmo os medicamentos mais comuns merecem cuidado e utilização responsável.\n\nPara um uso seguro, é essencial respeitar a dose recomendada, sendo que a dose máxima diária para um adulto é, normalmente, de 4 gramas (4000 mg), devendo sempre seguir as indicações do médico ou do farmacêutico. É também importante evitar a duplicação de medicamentos, uma vez que muitos fármacos para a gripe ou constipações já contêm paracetamol na sua composição, o que pode levar à ingestão excessiva sem que a pessoa se aperceba.\n\nOutro aspeto fundamental é o cuidado com o consumo de álcool, pois a sua associação com o paracetamol pode aumentar significativamente o risco de danos no fígado. No caso das crianças, deve ser utilizada sempre a dose correta de acordo com o peso e a idade, preferencialmente com orientação médica.\n\nO paracetamol é seguro quando usado corretamente, mas o seu uso excessivo pode ser perigoso, podendo causar lesões hepáticas graves. Por isso, sempre que existam dúvidas ou os sintomas persistam, é fundamental procurar um profissional de saúde. Pequenas escolhas conscientes fazem toda a diferença, inclusive na forma como cuidamos da nossa saúde.' },
+  { id: 'resfriado', title: 'Constipação comum: especialistas alertam para cuidados essenciais durante a recuperação', category: 'Saúde do dia a dia', imageAlt: 'Pessoa enrolada numa manta a assoar o nariz, com uma caneca na mão', keywords: 'constipação, resfriado, gripe, mãos, hidratação, repouso, contágio', publishedAt: '2024-01-14', readTime: 5, image: 'dicas/imagens/resfriado.jpg', text: 'Com a mudança de temperatura, o aumento de casos de constipação comum acende um alerta para a importância de cuidados simples que aceleram a recuperação e evitam a transmissão. Diferente da gripe, a constipação costuma apresentar sintomas mais leves, como corrimento nasal, espirros e leve dor de garganta, mas ainda assim exige atenção.\n\nO pilar fundamental para o tratamento é o repouso aliado a uma hidratação constante, pois a ingestão de líquidos ajuda a manter as mucosas hidratadas e facilita a eliminação de secreções. Especialistas recomendam manter uma alimentação equilibrada, rica em vitaminas, para fortalecer o sistema imunitário enquanto o corpo combate o vírus.\n\nNo campo da prevenção, a higiene das mãos continua a ser a regra de ouro: lavar as mãos com frequência ou usar álcool-gel reduz drasticamente as hipóteses de contágio. Além disso, evitar locais fechados e sem ventilação ajuda a conter a propagação do vírus para outras pessoas.\n\nÉ importante lembrar que o uso de medicamentos deve ser feito apenas sob orientação médica, focando no alívio dos sintomas, já que o corpo precisa de tempo para recuperar naturalmente. Caso surjam sintomas mais graves, como febre persistente ou dificuldade em respirar, a recomendação é procurar uma unidade de saúde imediatamente. Cuidar de si durante uma constipação não é apenas uma questão de conforto, mas um gesto de responsabilidade para com a saúde pública.' },
+  { id: 'halitose', title: 'O segredo do hálito fresco: pequenos gestos que transformam o teu bem-estar', category: 'Saúde do dia a dia', imageAlt: 'Ilustração de um rosto com bactérias a sair da boca', keywords: 'mau hálito, halitose, boca, dentes, língua, higiene oral', publishedAt: '2024-01-13', readTime: 4, image: 'dicas/imagens/halitose.png', text: 'O mau hálito, ou halitose, é um problema comum que afeta diretamente a autoestima e as relações sociais, mas a solução pode ser mais simples do que parece. O primeiro passo essencial é manter uma higiene rigorosa, escovando os dentes com pasta de flúor pelo menos duas vezes ao dia por dois minutos e nunca esquecendo o fio dentário para remover restos de comida entre os dentes.\n\nAlém disso, a língua merece atenção especial: a limpeza da parte de trás com um raspador ou escova suave ajuda a eliminar a acumulação de bactérias que causa o mau cheiro. Manter o corpo hidratado também é fundamental, pois a água estimula o fluxo salivar necessário para neutralizar odores desagradáveis.\n\nGestos simples como mastigar pastilhas sem açúcar, evitar o tabaco e o álcool, e manter as próteses limpas fazem toda a diferença. Novas abordagens sugerem ainda que o uso de probióticos pode ajudar a equilibrar a flora oral. Se o problema persistir mesmo com esses cuidados, é importante consultar um profissional, pois a causa pode ser fisiológica ou até emocional. Afinal, cuidar da boca é cuidar de ti e da tua confiança.' },
+  { id: 'lactose', title: 'Intolerância à Lactose: o que precisa de saber', category: 'Saúde do dia a dia', imageAlt: 'Mão a recusar um copo de leite', keywords: 'lactose, intolerância, leite, alimentação, digestão, rótulos', publishedAt: '2024-01-12', readTime: 3, image: 'dicas/imagens/lactose.jpg', text: 'Sentir desconforto depois de beber leite pode ser um sinal de intolerância à lactose. Esta condição acontece quando o corpo tem dificuldade em digerir a lactose, o açúcar natural do leite. Quando a lactose não é devidamente digerida, chega intacta ao intestino grosso, onde é fermentada pelas bactérias, provocando sintomas como gases, inchaço, dor abdominal e, por vezes, diarreia. Curiosamente, cerca de 65% da população mundial apresenta algum grau de intolerância à lactose.\n\nApesar disso, é totalmente possível viver bem com esta condição. No dia a dia, pode optar por leite e derivados sem lactose, que já contêm a enzima lactase, experimentar leites vegetais como os de amêndoa, aveia, soja ou arroz, e ler atentamente os rótulos dos alimentos, uma vez que a lactose pode estar presente em produtos inesperados, como molhos ou artigos de padaria. É também importante falar com o médico ou farmacêutico antes de tomar suplementos de lactase ou fazer alterações significativas na dieta.\n\nCada pessoa tem um nível diferente de intolerância, pelo que o segredo está em conhecer o próprio corpo e encontrar o equilíbrio que melhor funciona. Com acompanhamento médico e escolhas informadas, é possível manter uma alimentação saudável, saborosa e sem desconfortos.' },
 ];
 
 const TRAVEL_SECTIONS = [
@@ -1305,69 +1305,108 @@ function setLastReadDicaId(id) {
   try { if (id) backgroundWrite('dailymed_last_dica', id); } catch (e) {}
 }
 
-function viewDicas() {
+/* ---------- Dicas de Saúde (Sprint 4, fase 5A) ----------
+   Os textos dos artigos não mudam. Tempo de leitura e resumo são calculados a partir do próprio texto. */
+const DICAS_CAT_ICON = { 'Uso seguro de medicamentos': 'medication', 'Saúde do dia a dia': 'self_improvement' };
+function dicaParagraphs(a) { return String(a.text || '').split(/\n\n+/).map(function (x) { return x.trim(); }).filter(Boolean); }
+/** Minutos de leitura a 200 palavras por minuto (calculado, não inventado). */
+function dicaReadMinutes(a) { var n = String(a.text || '').split(/\s+/).filter(Boolean).length; return Math.max(1, Math.ceil(n / 200)); }
+/** Resumo: a primeira frase do texto (cortada numa palavra se for muito longa). */
+function dicaExcerpt(a) {
+  var para = dicaParagraphs(a)[0] || ''; var m = /^.*?[.!?](?=\s|$)/.exec(para); var first = m ? m[0] : para;
+  if (first.length <= 150) return first;
+  var cut = first.slice(0, 150); return cut.slice(0, cut.lastIndexOf(' ')) + '…';
+}
+function dicaPublished(a) { return a.publishedAt && /^\d{4}-\d{2}-\d{2}$/.test(a.publishedAt) ? fmtDayPt(a.publishedAt) : ''; }
+function dicaMatches(a, q) {
+  if (!q) return true;
+  var hay = normText([a.title, a.category, a.keywords, a.text].join(' '));
+  return normText(q).split(/\s+/).filter(Boolean).every(function (w) { return hay.indexOf(w) !== -1; });
+}
+/** Imagem do artigo ou, sem imagem, uma ilustração DailyMed com o ícone da categoria. */
+function dicaMedia(a, cls, decorative) {
+  if (a.image) return '<img src="' + escapeHtml(a.image) + '" alt="' + (decorative ? '' : escapeHtml(a.imageAlt || '')) + '" class="' + cls + '" loading="lazy" />';
+  return '<span class="' + cls + ' ds-dica-ph" aria-hidden="true"><span class="material-icons">' + (DICAS_CAT_ICON[a.category] || 'local_library') + '</span></span>';
+}
+function dicaCard(a, extraCls) {
+  return '<a href="#dicas-artigo?id=' + encodeURIComponent(a.id) + '" class="ds-dica' + (extraCls || '') + '" data-dica="' + escapeHtml(a.id) + '">' +
+    '<span class="ds-dica__media">' + dicaMedia(a, 'ds-dica__img', true) + '</span>' +
+    '<span class="ds-dica__body"><span class="ds-dica__cat">' + escapeHtml(a.category) + '</span>' +
+    '<span class="ds-dica__title">' + escapeHtml(a.title) + '</span>' +
+    '<span class="ds-dica__excerpt">' + escapeHtml(dicaExcerpt(a)) + '</span>' +
+    '<span class="ds-dica__meta"><span class="material-icons" aria-hidden="true">schedule</span>' + dicaReadMinutes(a) + ' min de leitura</span></span></a>';
+}
+
+function viewDicas(params) {
+  params = params || {};
+  const q = (params.q || '').trim();
+  const cats = [];
+  DICAS_ARTIGOS.forEach(function (a) { if (a.category && cats.indexOf(a.category) === -1) cats.push(a.category); });
+  const cat = cats.indexOf(params.cat) !== -1 ? params.cat : '';
+  const list = DICAS_ARTIGOS.filter(function (a) { return (!cat || a.category === cat) && dicaMatches(a, q); });
   const lastId = getLastReadDicaId();
-  const featured = DICAS_ARTIGOS.find(function (a) { return a.id === lastId; }) || DICAS_ARTIGOS[0];
-  const list = featured ? DICAS_ARTIGOS.filter(function (a) { return a.id !== featured.id; }) : DICAS_ARTIGOS;
-  const cards = list.map(function (a) {
-    return '<a href="#dicas-artigo?id=' + a.id + '" class="dicas-card">' +
-      '<div class="dicas-card__media"><img src="' + a.image + '" alt="" /></div>' +
-      '<div class="dicas-card__body">' +
-      '<span class="dicas-chip">' + escapeHtml(a.category) + '</span>' +
-      '<h2>' + escapeHtml(a.title) + '</h2>' +
-      '<p>' + a.readTime + ' min de leitura</p>' +
-      '</div>' +
-      '</a>';
-  }).join('');
-  return pageHeader('Dicas de Saúde', null) +
-    '<main class="app-main bg-white">' +
-    '<section class="dicas-hero">' +
-    '<div>' +
-    '<p class="dicas-kicker">Guia rápido</p>' +
-    '<h2>Cuida da tua saúde com informação simples e prática.</h2>' +
-    '<p>Seleciona um tema e guarda as dicas úteis para o teu dia a dia.</p>' +
-    '</div>' +
-    '<span class="material-icons">favorite</span>' +
-    '</section>' +
-    '<section class="dicas-actions">' +
-    '<a href="#checklist-viagem" class="dicas-action">' +
-    '<div><span class="material-icons">flight_takeoff</span><span>Checklist de viagem</span></div>' +
-    '<span class="material-icons dicas-action__arrow">chevron_right</span>' +
-    '</a>' +
-    '</section>' +
-    (featured ? '<section class="dicas-featured">' +
-      '<a href="#dicas-artigo?id=' + featured.id + '" class="dicas-featured__card">' +
-      '<div class="dicas-featured__media"><img src="' + featured.image + '" alt="" /></div>' +
-      '<div class="dicas-featured__body">' +
-      '<div class="dicas-featured__meta">' +
-      '<span class="dicas-chip dicas-chip--light">' + escapeHtml(featured.category) + '</span>' +
-      '<span class="dicas-featured__badge">Último lido</span>' +
-      '</div>' +
-      '<h3>' + escapeHtml(featured.title) + '</h3>' +
-      '<p>' + featured.readTime + ' min de leitura</p>' +
-      '</div>' +
-      '</a>' +
-      '</section>' : '') +
-    '<section class="dicas-grid">' + cards + '</section>' +
-    '</main>';
+  const last = DICAS_ARTIGOS.find(function (a) { return a.id === lastId; }); // "último lido" (chave dailymed_last_dica, como antes)
+  const filtering = !!(q || cat);
+  const chipHref = function (c) { return '#dicas' + (function () { var p = []; if (c) p.push('cat=' + encodeURIComponent(c)); if (q) p.push('q=' + encodeURIComponent(q)); return p.length ? '?' + p.join('&') : ''; })(); };
+  const count = function (c) { return DICAS_ARTIGOS.filter(function (a) { return !c || a.category === c; }).length; };
+  const chips = '<nav class="ds-chips" id="dicas-cats" aria-label="Categorias">' +
+    '<a href="' + chipHref('') + '" class="ds-chip" id="dicas-cat-todas" data-replace="1"' + (!cat ? ' aria-current="true"' : '') + '>Todas (' + count('') + ')</a>' +
+    cats.map(function (c, i) { return '<a href="' + chipHref(c) + '" class="ds-chip" id="dicas-cat-' + i + '" data-replace="1" data-cat="' + escapeHtml(c) + '"' + (cat === c ? ' aria-current="true"' : '') + '>' + escapeHtml(c) + ' (' + count(c) + ')</a>'; }).join('') + '</nav>';
+  let results;
+  if (!list.length) {
+    results = '<div class="ds-empty" id="dicas-empty"><div class="ds-empty__art"><span class="material-icons" aria-hidden="true">search_off</span></div>' +
+      '<p class="ds-empty__title">Nenhuma dica encontrada' + (q ? ' para "' + escapeHtml(q) + '"' : '') + (cat ? ' em "' + escapeHtml(cat) + '"' : '') + '.</p>' +
+      '<p class="ds-empty__text">Experimenta outra palavra, como "febre" ou "leite".</p>' +
+      '<a href="#dicas" class="ds-btn ds-btn--secondary" id="dicas-clear" data-replace="1">Ver todas as dicas</a></div>';
+  } else {
+    results = '<div class="ds-dicas" id="dicas-grid">' + list.map(function (a) { return dicaCard(a); }).join('') + '</div>';
+  }
+  return '<div class="ds-page ds-dicas-page">' +
+    '<header class="ds-topbar"><img src="logo.png" alt="DailyMed" class="ds-topbar__logo" />' +
+    '<a href="#definicoes" class="ds-iconbtn" aria-label="Definições"><span class="material-icons" aria-hidden="true">settings</span></a></header>' +
+    '<main class="ds-main">' +
+    '<div class="ds-pagehead"><h1 class="ds-greeting">Dicas de Saúde</h1><p class="ds-subtitle">Informação geral e prática para o dia a dia. Não substitui o conselho de um médico ou farmacêutico.</p></div>' +
+    '<div class="ds-section ds-dicas-tools">' +
+    '<label for="dicas-search" class="sr-only">Pesquisar dicas</label>' +
+    '<div class="ds-field"><span class="material-icons ds-field__icon" aria-hidden="true">search</span>' +
+    '<input type="search" id="dicas-search" class="ds-input ds-input--icon" placeholder="Pesquisar dicas" aria-describedby="dicas-help" value="' + escapeHtml(q) + '" /></div>' +
+    '<p class="ds-help ds-help--field" id="dicas-help">Pelo título ou por palavras do texto.</p>' + chips + '</div>' +
+    (last && !filtering ? '<section class="ds-section" aria-labelledby="h-dica-last"><h2 class="ds-h2" id="h-dica-last">Continuar a ler</h2>' + dicaCard(last, ' ds-dica--wide') + '</section>' : '') +
+    '<section class="ds-section" aria-labelledby="h-dicas-list"><div class="ds-section__head"><h2 class="ds-h2" id="h-dicas-list">' + (filtering ? 'Resultados' : 'Todas as dicas') + '</h2><span class="ds-section__meta" id="dicas-count" aria-live="polite">' + list.length + (list.length === 1 ? ' dica' : ' dicas') + '</span></div>' + results + '</section>' +
+    (!filtering ? '<section class="ds-section" aria-labelledby="h-dicas-tools"><h2 class="ds-h2" id="h-dicas-tools">Ferramentas</h2>' +
+      '<a href="#checklist-viagem" class="ds-alert ds-tool" id="dicas-checklist"><span class="ds-alert__icon material-icons" aria-hidden="true">flight_takeoff</span><span class="ds-alert__body"><span class="ds-alert__title">Checklist de viagem</span><span class="ds-alert__sub">Lista para preparar a medicação antes de viajar</span></span><span class="material-icons ds-next__chev" aria-hidden="true">chevron_right</span></a></section>' : '') +
+    '</main></div>';
 }
 
 function viewDicasArtigo(params) {
   const a = DICAS_ARTIGOS.find(function (x) { return x.id === params.id; });
-  if (!a) return viewDicas();
+  if (!a) return viewDicas({});
   setLastReadDicaId(a.id);
-  const paragraphs = a.text.split(/\n\n+/).filter(Boolean);
-  const body = paragraphs.map(function (p) { return '<p>' + escapeHtml(p) + '</p>'; }).join('');
-  return pageHeader('', '#dicas') +
-    '<main class="app-main bg-white dicas-article">' +
-    '<div class="dicas-article__media"><img src="' + a.image + '" alt="" /></div>' +
-    '<div class="dicas-article__content">' +
-    '<span class="dicas-chip">' + escapeHtml(a.category) + '</span>' +
-    '<p class="dicas-meta">' + escapeHtml(a.publishedAt) + ' · ' + a.readTime + ' min</p>' +
-    '<h1>' + escapeHtml(a.title) + '</h1>' +
-    '<div class="dicas-body">' + body + '</div>' +
-    '</div>' +
-    '</main>';
+  const paragraphs = dicaParagraphs(a);
+  const lead = paragraphs[0] || '';
+  const body = paragraphs.slice(1).map(function (p) { return '<p>' + escapeHtml(p) + '</p>'; }).join('');
+  const sources = Array.isArray(a.sources) && a.sources.length ? a.sources : null;
+  const related = DICAS_ARTIGOS.filter(function (x) { return x.id !== a.id && x.category === a.category; }).slice(0, 3);
+  const pub = dicaPublished(a);
+  return '<div class="ds-page ds-dica-page">' +
+    '<header class="ds-topbar"><button type="button" class="back-btn ds-iconbtn" data-back="#dicas" aria-label="Voltar às dicas"><span class="material-icons" aria-hidden="true">arrow_back</span></button>' +
+    '<img src="logo.png" alt="DailyMed" class="ds-topbar__logo" /><span class="ds-topbar__spacer" aria-hidden="true"></span></header>' +
+    '<main class="ds-main">' +
+    '<article class="ds-article" id="dica-article" aria-labelledby="dica-title">' +
+    '<div class="ds-article__media">' + dicaMedia(a, 'ds-article__img', false) + '</div>' +
+    '<p class="ds-article__cat">' + escapeHtml(a.category) + '</p>' +
+    '<h1 class="ds-article__title" id="dica-title">' + escapeHtml(a.title) + '</h1>' +
+    '<p class="ds-article__meta" id="dica-meta">' + (pub ? 'Publicado a ' + escapeHtml(pub) + ' · ' : '') + dicaReadMinutes(a) + ' min de leitura</p>' +
+    '<p class="ds-article__lead">' + escapeHtml(lead) + '</p>' +
+    '<div class="ds-article__body dicas-body">' + body + '</div>' +
+    '<section class="ds-article__sources" id="dica-sources" aria-label="Fontes">' +
+    (sources ? '<h2 class="ds-h3">Fontes</h2><ul>' + sources.map(function (x) { return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>'
+      : '<p><span class="ds-article__k">Fontes:</span> não indicadas neste artigo.</p>') + '</section>' +
+    '<p class="ds-message ds-article__note" id="dica-note"><span class="material-icons" aria-hidden="true">info</span><span>Conteúdo educativo e geral. Não substitui a consulta de um médico ou farmacêutico, nem é um conselho para o teu caso.</span></p>' +
+    '</article>' +
+    (related.length ? '<section class="ds-section" aria-labelledby="h-dica-related"><h2 class="ds-h2" id="h-dica-related">Mais em "' + escapeHtml(a.category) + '"</h2><div class="ds-dicas ds-dicas--related">' + related.map(function (x) { return dicaCard(x); }).join('') + '</div></section>' : '') +
+    '<button type="button" class="back-btn ds-btn ds-btn--secondary ds-btn--block" data-back="#dicas">Voltar às dicas</button>' +
+    '</main></div>';
 }
 
 function viewDefinicoes() {
@@ -1402,7 +1441,7 @@ const ROUTES = {
   'reciclagem-pontos': viewReciclagemPontos,
   'reciclagem-ponto': viewReciclagemPonto,
   'reciclagem-historico': viewReciclagemHistorico,
-  dicas: viewDicas,
+  dicas: function (params) { return viewDicas(params); },
   'dicas-artigo': viewDicasArtigo,
   definicoes: viewDefinicoes,
   'medicacao-stock': function (params) { return V2UI.isV2() ? V2UI.viewStock(params) : viewMedicacaoDetalhes(params); },
@@ -1455,6 +1494,14 @@ function afterRender(path, params) {
       navigate('medicacao-armario', np, { replace: true });
     }, 250);
     armarioSearch.addEventListener('input', onSearchInput);
+  }
+  var dicasSearch = document.getElementById('dicas-search');
+  if (dicasSearch) {
+    var dicasParams = parseHash().params;
+    dicasSearch.addEventListener('input', debounce(function () {
+      restoreFocus = { id: 'dicas-search', caret: dicasSearch.selectionStart || dicasSearch.value.length };
+      navigate('dicas', compactParams({ cat: dicasParams.cat, q: dicasSearch.value.trim() }), { replace: true });
+    }, 250));
   }
   var armarioFilter = document.getElementById('armario-filter');
   if (armarioFilter) {

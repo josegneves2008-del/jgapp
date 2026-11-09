@@ -297,3 +297,59 @@ Não foram alterados `v2-core.js`, `v2-store.js`, o formato dos dados, a migraç
 - O "Página X de Y" no rodapé usa as margens de página do CSS. Funciona no Chrome e no Edge; noutros browsers o rodapé pode não aparecer, mas o documento imprime igual.
 - A pré-visualização no telemóvel mostra fichas e não a tabela A4, porque a tabela não caberia no ecrã. A tabela só aparece na impressão e no PDF.
 - O relatório não inclui fotografias dos medicamentos, para ser leve e não gastar tinta.
+
+# Fase 5A: Dicas de Saúde
+
+O texto dos artigos não mudou. Só mudaram a apresentação e os metadados de organização em `DICAS_ARTIGOS` (`js/app.js`):
+- a categoria passou a "Uso seguro de medicamentos" (Paracetamol) e "Saúde do dia a dia" (Constipação, Hálito e Lactose);
+- foi acrescentado `imageAlt`, com o texto alternativo de cada imagem;
+- foram acrescentadas `keywords`, palavras tiradas do próprio texto para ajudar a pesquisa.
+
+A chave `dailymed_last_dica` continua a guardar o último artigo lido. Não foram alterados os dados, a migração, o stock, `v2-core.js` nem `v2-store.js`.
+
+## Inventário
+| Artigo | Data de publicação | Imagem | Palavras | Leitura (calculada) | Fontes |
+|---|---|---|---|---|---|
+| Paracetamol: quando o excesso vira risco | 2024-01-15 | 1160×500 | 232 | 2 min | não indicadas |
+| Constipação comum… | 2024-01-14 | 314×161 | 225 | 2 min | não indicadas |
+| O segredo do hálito fresco… | 2024-01-13 | 1200×630 | 189 | 1 min | não indicadas |
+| Intolerância à Lactose… | 2024-01-12 | 1600×800 | 198 | 1 min | não indicadas |
+
+Os tempos que estavam guardados (3, 5, 4 e 3 min) não batiam com o texto. Agora o tempo é calculado a 200 palavras por minuto. Os ficheiros `dicas/*.txt` são versões anteriores e diferentes dos textos e a app não os usa.
+
+## Biblioteca (`#dicas`)
+- Título, finalidade ("Não substitui o conselho de um médico ou farmacêutico") e pesquisa pelo título, pela categoria, pelas palavras-chave e pelo texto. A pesquisa ignora acentos e maiúsculas, aceita várias palavras, não perde o foco e não cria entradas no histórico do browser.
+- Categorias com contagem, só as que têm artigos. A categoria e a pesquisa combinam-se.
+- "Continuar a ler" aparece só quando há um último artigo lido.
+- Cartões em colunas, ao estilo do Pinterest: imagem na proporção real, categoria, título, a primeira frase do texto e o tempo de leitura. Sem imagem aparece uma ilustração DailyMed com o ícone da categoria.
+- Estado vazio com "Ver todas as dicas". A ferramenta "Checklist de viagem" ficou numa secção própria.
+
+## Artigo (`#dicas-artigo?id=…`)
+- Imagem com texto alternativo, categoria, título, "Publicado a …" (só quando existe a data) e o tempo de leitura.
+- O primeiro parágrafo aparece como introdução e os restantes são os parágrafos originais. Não foram criados subtítulos.
+- Fontes: se existirem são listadas; se não, aparece "Fontes: não indicadas neste artigo."
+- Nota: "Conteúdo educativo e geral. Não substitui a consulta de um médico ou farmacêutico, nem é um conselho para o teu caso."
+- Sugestões só da mesma categoria.
+- "Voltar" (no topo e no fim) regressa à biblioteca com a pesquisa e a categoria que estavam escolhidas.
+
+## Revisão editorial pedida (nada foi alterado)
+1. Nenhum artigo tem fontes nem autor.
+2. Paracetamol: indica uma dose máxima ("4 gramas (4000 mg)" por dia em adultos). É informação sobre doses e deve ser confirmada com uma fonte oficial (por exemplo o INFARMED ou o folheto informativo) e com um farmacêutico.
+3. Lactose: a estatística "cerca de 65% da população mundial" não tem fonte.
+4. Constipação: cita "especialistas" sem os identificar e diz que o álcool-gel reduz "drasticamente" o contágio, sem fonte.
+5. Hálito: as frases sobre probióticos ("novas abordagens") e a causa "fisiológica ou até emocional" não têm fonte.
+6. Imagens: a origem e a licença são desconhecidas. A do paracetamol tem um logótipo de terceiros e a da constipação tem baixa resolução (314×161), por isso fica desfocada no artigo.
+7. `dicas/*.txt`: a versão antiga da constipação recomenda paracetamol ou ibuprofeno e dá prazos para descongestionantes. Não é usada pela app, mas convém não a reaproveitar sem revisão.
+
+## Testes
+`tests/browser/sprint4-dicas.e2e.js` (54 verificações) cobre:
+- biblioteca, categorias, pesquisa (foco, histórico, acentos, várias palavras, sem resultados) e combinação de categoria e pesquisa;
+- abrir um artigo, voltar com o contexto e o "voltar" do browser;
+- "último lido";
+- texto preservado parágrafo a parágrafo, fontes não indicadas e fontes registadas, artigo sem imagem (estes dois com artigos fictícios criados só no teste);
+- artigo inexistente, sugestões, v1, nenhum pedido externo e só o "último lido" a mudar;
+- 320 px, iPhone SE, Pixel 7 e desktop nos dois temas (contraste AA, toque ≥ 44 px, imagens sem deformar), foco e teclado.
+
+## Limitações
+- No modo em colunas, a ordem de leitura com o teclado vai coluna a coluna (é a ordem do código, que é a mesma da lista).
+- A imagem da constipação fica desfocada no artigo por ter baixa resolução. É preciso uma imagem melhor, com licença conhecida.
