@@ -196,7 +196,8 @@ function getNextPendingReminderForToday() {
 function recyclingStats() {
   const deliveries = getRecyclingDeliveries();
   let totalPackages = 0, greenUnits = 0, points = 0;
-  deliveries.forEach(function (d) {
+  (Array.isArray(deliveries) ? deliveries : []).forEach(function (d) {
+    if (!d || typeof d !== 'object') return; // entradas inválidas não partem a página
     totalPackages += d.totalPackages || 0;
     greenUnits += d.greenUnits || 0;
     points += d.points || 0;
@@ -1185,116 +1186,258 @@ function viewLembretesEditar(params) {
   return reminderFormView('edit', r);
 }
 
-function viewReciclagem() {
-  const s = recyclingStats();
-  const isEmpty = s.totalPackages === 0;
-  if (isEmpty) {
-    return pageHeader('Reciclagem', null) +
-      '<main class="app-main space-y-4 bg-white">' +
-      '<div class="empty-state">' +
-      '<div class="empty-icon"><span class="material-icons">recycling</span></div>' +
-      '<p>Ainda não existem entregas. Regista a tua primeira entrega para começares.</p>' +
-      '<a href="#reciclagem-registar" class="inline-flex items-center justify-center mt-3 px-4 py-2 btn-primary">Registar entrega</a>' +
-      '</div>' +
-      '<a href="#reciclagem-guia" class="flex items-center justify-between w-full py-3 px-4 rounded-xl bg-secondary-container text-secondary font-medium"><span>Guia de Reciclagem</span><span class="material-icons text-gray-500">chevron_right</span></a>' +
-      '</main>';
-  }
-  const progressBar = s.nextLevel ? '<div class="mt-3 h-2.5 bg-gray-200 rounded-full overflow-hidden"><div class="h-full bg-primary rounded-full transition-all" style="width:' + Math.min(100, s.progress) + '%"></div></div><p class="text-xs text-on-surface-variant mt-2">Próximo: ' + s.nextLevel.name + ' (' + s.nextLevel.min + ' pts)</p>' : '';
-  const milestoneBlock = s.milestoneText ? '<p class="p-3 rounded-xl bg-green-50 text-green-800 text-sm">' + s.milestoneText + '</p>' : '';
-  return pageHeader('Reciclagem', null) +
-    '<main class="app-main space-y-4 bg-white">' +
-    '<div class="grid grid-cols-2 gap-3">' +
-    '<div class="rounded-2xl p-4 bg-primary-container shadow-sm border border-gray-100"><p class="text-sm text-black">Embalagens recicladas</p><p class="text-2xl font-bold text-primary">' + s.totalPackages + '</p></div>' +
-    '<div class="rounded-2xl p-4 bg-secondary-container shadow-sm border border-gray-100"><p class="text-sm text-black">Unidades verdes</p><p class="text-2xl font-bold text-secondary">' + s.greenUnits + '</p></div>' +
-    '</div>' +
-    '<div class="rounded-2xl p-4 border border-gray-200 bg-white shadow-sm">' +
-    '<div class="flex items-center justify-between">' +
-    '<div><p class="text-sm text-black">Pontos</p><p class="text-2xl font-bold">' + s.points + '</p></div>' +
-    '<div class="text-right"><p class="text-xs text-on-surface-variant">Nível atual</p><p class="text-sm font-semibold text-green-700">' + s.level.name + '</p></div>' +
-    '</div>' + progressBar + '</div>' +
-    '<div class="eco-summary rounded-2xl p-4">' +
-    '<div class="flex items-center gap-2"><span class="material-icons text-green-700">eco</span><p class="font-medium text-green-900">Resumo ecológico</p></div>' +
-    '<p class="text-sm text-green-800 mt-2">Já evitou o descarte incorreto de <strong>' + s.totalPackages + '</strong> embalagens.</p>' +
-    '</div>' +
-    milestoneBlock +
-    '<div class="space-y-2">' +
-    '<a href="#reciclagem-registar" class="flex items-center justify-center gap-3 w-full py-3 px-4 rounded-xl btn-primary font-medium"><span class="material-icons">add_circle_outline</span><span>Registar Entrega</span></a>' +
-    '<a href="#reciclagem-guia" class="flex items-center justify-between w-full py-3 px-4 rounded-xl bg-secondary-container text-secondary font-medium"><span>Guia de Reciclagem</span><span class="material-icons text-gray-500">chevron_right</span></a>' +
-    '<a href="#reciclagem-pontos" class="flex items-center justify-between w-full py-3 px-4 rounded-xl bg-secondary-container text-secondary font-medium"><span>Localizador de Pontos</span><span class="material-icons text-gray-500">chevron_right</span></a>' +
-    '<a href="#reciclagem-historico" class="flex items-center justify-between w-full py-3 px-4 rounded-xl bg-primary-container text-black font-medium"><span>Histórico</span><span class="material-icons text-gray-500">chevron_right</span></a>' +
-    '</div>' +
-    '</main>';
+/* ---------- Reciclagem (Sprint 4, fase 5B) ----------
+   Mostra só o que está guardado. Os pontos e o nível continuam calculados como antes, mas aparecem numa secção
+   discreta marcada como jogo e estimativa: os números vêm do tamanho do saco escolhido, não de uma contagem real.
+   O formato dos registos (dailymed_recycling_deliveries) não muda. */
+const RECYCLING_VOLUME_LABEL = { pequeno: 'Saco pequeno', medio: 'Saco médio', grande: 'Saco grande' };
+const RECYCLING_VOLUME_ORDER = ['pequeno', 'medio', 'grande'];
+const RECYCLING_GUIDE_SOURCE = { title: 'DECO PROteste — Medicamentos fora de prazo: cuidados a ter e onde entregar', url: 'https://www.deco.proteste.pt/saude/medicamentos/dicas/medicamentos-fora-prazo-cuidados-ter-onde-entregar', checked: '2026-11-10' };
+const MESES_LONGOS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+/** Distâncias calculadas nesta sessão (só em memória; a localização em si nunca é guardada). */
+let recyclingSession = { dist: {}, select: null };
+
+function recyclingDeliveriesSafe() {
+  const list = getRecyclingDeliveries();
+  return Array.isArray(list) ? list.filter(function (d) { return d && typeof d === 'object'; }) : [];
+}
+function recyclingDate(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d && d.date || '') ? d.date : null; }
+/** Mais recente primeiro; no mesmo dia, a registada por último primeiro; sem data no fim. */
+function recyclingSorted(list) {
+  return list.map(function (d, i) { return { d: d, i: i }; }).sort(function (a, b) {
+    const da = recyclingDate(a.d), db = recyclingDate(b.d);
+    if (da !== db) { if (!da) return 1; if (!db) return -1; return da < db ? 1 : -1; }
+    return b.i - a.i;
+  }).map(function (x) { return x.d; });
+}
+/** Tamanho do saco: o campo antigo "volume" ou os números exatos que o formulário grava para cada tamanho. */
+function recyclingVolumeOf(d) {
+  if (RECYCLING_VOLUME_LABEL[d.volume]) return d.volume;
+  return RECYCLING_VOLUME_ORDER.find(function (k) { const v = RECYCLING_VOLUMES[k]; return d.boxes === v.boxes && d.blisters === v.blisters && d.bottles === v.bottles; }) || null;
+}
+function recyclingKm(km) { return (km < 10 ? km.toFixed(1) : String(Math.round(km))).replace('.', ',') + ' km'; }
+function recyclingTopbar(back, label) {
+  return '<header class="ds-topbar">' + (back
+    ? '<button type="button" class="back-btn ds-iconbtn" data-back="' + back + '" aria-label="' + label + '"><span class="material-icons" aria-hidden="true">arrow_back</span></button>'
+    : '<span class="ds-topbar__spacer" aria-hidden="true"></span>') +
+    '<img src="logo.png" alt="DailyMed" class="ds-topbar__logo" />' +
+    (back ? '<span class="ds-topbar__spacer" aria-hidden="true"></span>' : '<a href="#definicoes" class="ds-iconbtn" aria-label="Definições"><span class="material-icons" aria-hidden="true">settings</span></a>') + '</header>';
 }
 
-function viewReciclagemRegistar() {
-  return pageHeader('Registar Entrega', '#reciclagem') +
-    '<main class="app-main bg-white"><form id="form-recycling" class="space-y-4"><div><label class="block text-sm font-medium mb-1">Volume *</label><select name="volume" required class="w-full px-4 py-2 input-outline"><option value="pequeno">Pequeno (~6 embalagens)</option><option value="medio">Médio (~15)</option><option value="grande">Grande (~30)</option></select></div><div><label class="block text-sm font-medium mb-1">Nome da farmácia (opcional)</label><input type="text" name="pharmacyName" class="w-full px-4 py-2 input-outline" /></div><div id="recycling-summary" class="hidden p-3 rounded-xl bg-gray-100 text-sm"></div><button type="submit" class="w-full py-3 btn-primary font-medium rounded-xl btn-round">Confirmar</button></form></main>';
+function viewReciclagem() {
+  const list = recyclingDeliveriesSafe();
+  const sorted = recyclingSorted(list);
+  const last = sorted[0] || null;
+  const s = recyclingStats();
+  const flash = takeUiFlash('recycling');
+  const action = function (id, href, icon, title, sub, primary) {
+    return '<a href="' + href + '" class="ds-rc-action' + (primary ? ' ds-rc-action--primary' : '') + '" id="' + id + '">' +
+      '<span class="ds-rc-action__icon material-icons" aria-hidden="true">' + icon + '</span>' +
+      '<span class="ds-rc-action__text"><span class="ds-rc-action__title">' + title + '</span><span class="ds-rc-action__sub">' + sub + '</span></span></a>';
+  };
+  let summary;
+  if (!list.length) {
+    summary = '<div class="ds-empty" id="rc-empty"><div class="ds-empty__art"><span class="material-icons" aria-hidden="true">recycling</span></div>' +
+      '<p class="ds-empty__title">Ainda não registaste nenhuma entrega.</p>' +
+      '<p class="ds-empty__text">Junta os medicamentos que já não usas e as embalagens, entrega-os numa farmácia e regista aqui a entrega.</p>' +
+      '<a href="#reciclagem-registar" class="ds-btn ds-btn--primary" id="rc-empty-cta"><span class="material-icons" aria-hidden="true">add</span>Registar a primeira entrega</a></div>';
+  } else {
+    const lastDate = recyclingDate(last);
+    summary = '<section class="ds-card ds-card--hero ds-rc-summary" id="rc-summary" aria-labelledby="h-rc-summary">' +
+      '<h2 class="sr-only" id="h-rc-summary">Resumo</h2>' +
+      '<p class="ds-rc-summary__n"><span id="rc-count">' + list.length + '</span> ' + (list.length === 1 ? 'entrega registada' : 'entregas registadas') + '</p>' +
+      '<p class="ds-rc-summary__last" id="rc-last">Última: ' + (lastDate ? escapeHtml(fmtDayPt(lastDate)) : 'sem data') + (last.pharmacyName ? ' · ' + escapeHtml(last.pharmacyName) : '') + '</p>' +
+      '<a href="#reciclagem-historico" class="ds-btn ds-btn--secondary" id="rc-summary-hist">Ver histórico</a></section>';
+  }
+  const game = s.points > 0 ? '<section class="ds-section" aria-labelledby="h-rc-game"><h2 class="ds-h2" id="h-rc-game">Pontos DailyMed</h2>' +
+    '<div class="ds-card ds-rc-game" id="rc-game"><div class="ds-rc-game__row"><p class="ds-rc-game__pts"><strong>' + s.points + '</strong> pontos</p><span class="ds-badge ds-badge--brand">Nível: ' + escapeHtml(s.level.name) + '</span></div>' +
+    (s.nextLevel ? '<div class="ds-rc-game__bar" role="progressbar" aria-label="Progresso até ao nível ' + escapeHtml(s.nextLevel.name) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(Math.min(100, s.progress)) + '"><span style="width:' + Math.min(100, s.progress) + '%"></span></div>' +
+      '<p class="ds-note">Próximo nível: ' + escapeHtml(s.nextLevel.name) + ' (' + s.nextLevel.min + ' pontos)</p>' : '') +
+    '<p class="ds-note" id="rc-game-note"><span class="material-icons" aria-hidden="true">info</span>Jogo da app. Os pontos e as cerca de ' + s.totalPackages + ' embalagens são estimados pelo tamanho do saco que escolheste: não são uma contagem real nem uma medida do impacto no ambiente.</p></div></section>' : '';
+  return '<div class="ds-page ds-rc-page">' + recyclingTopbar(null) +
+    '<main class="ds-main">' +
+    '<div class="ds-pagehead"><h1 class="ds-greeting">Reciclagem</h1><p class="ds-subtitle">Leva os medicamentos e as embalagens que já não usas a uma farmácia com recolha. Aqui encontras pontos, o guia e o registo das tuas entregas.</p></div>' +
+    (flash ? '<p class="ds-message ds-message--ok" id="rc-flash" role="status"><span class="material-icons" aria-hidden="true">check_circle</span><span>Entrega registada com sucesso.</span></p>' : '') +
+    summary +
+    '<section class="ds-section" aria-labelledby="h-rc-actions"><h2 class="ds-h2" id="h-rc-actions">O que queres fazer?</h2><div class="ds-rc-actions" id="rc-actions">' +
+    action('rc-act-pontos', '#reciclagem-pontos', 'location_on', 'Encontrar pontos de recolha', 'Mapa e lista de farmácias', true) +
+    action('rc-act-registar', '#reciclagem-registar', 'add_task', 'Registar uma entrega', 'Depois de entregares') +
+    action('rc-act-guia', '#reciclagem-guia', 'menu_book', 'Guia de reciclagem', 'O que entregar e como preparar') +
+    action('rc-act-historico', '#reciclagem-historico', 'history', 'Histórico de entregas', list.length ? list.length + (list.length === 1 ? ' registada' : ' registadas') : 'Ainda vazio') +
+    '</div></section>' + game +
+    '</main></div>';
 }
 
 function viewReciclagemGuia() {
-  return pageHeader('Guia de Reciclagem', '#reciclagem') +
-    '<main class="app-main bg-white space-y-4">' +
-    '<section class="recycling-guide-hero">' +
-    '<div><p class="guide-kicker">Guia rápido</p><h3 class="guide-title">Como reciclar medicamentos com segurança</h3><p class="guide-sub">Segue estes passos simples para proteger a tua saúde e o ambiente.</p></div>' +
-    '<span class="material-icons guide-hero-icon">recycling</span>' +
-    '</section>' +
-    '<section class="recycling-guide-steps">' +
-    '<div class="guide-step"><div class="guide-step__num">1</div><div><h4>Separa o que vais entregar</h4><p>Medicamentos fora de prazo, sobras, embalagens vazias e medicamentos veterinários.</p></div></div>' +
-    '<div class="guide-step"><div class="guide-step__num">2</div><div><h4>Remove dados pessoais</h4><p>Apaga etiquetas com o teu nome e mantém as embalagens fechadas.</p></div></div>' +
-    '<div class="guide-step"><div class="guide-step__num">3</div><div><h4>Entrega no local certo</h4><p>Leva tudo a uma farmácia ou parafarmácia aderente (Valormed).</p></div></div>' +
-    '</section>' +
-    '<section class="recycling-guide-grid">' +
-    '<div class="recycling-guide-card"><div class="recycling-guide-icon"><span class="material-icons">check_circle</span></div><div><h3>O que entregar</h3><p>Blisters, frascos, bisnagas, caixas e folhetos.</p></div></div>' +
-    '<div class="recycling-guide-card"><div class="recycling-guide-icon"><span class="material-icons">block</span></div><div><h3>O que não fazer</h3><p>Não deites no lixo comum nem na sanita.</p></div></div>' +
-    '<div class="recycling-guide-card"><div class="recycling-guide-icon"><span class="material-icons">location_on</span></div><div><h3>Onde entregar</h3><p>Farmácias e parafarmácias aderentes.</p></div></div>' +
-    '<div class="recycling-guide-card"><div class="recycling-guide-icon"><span class="material-icons">verified_user</span></div><div><h3>Cuidados</h3><p>Embalagens fechadas e sem dados pessoais.</p></div></div>' +
-    '</section>' +
-    '<section class="recycling-guide-cta">' +
-    '<a href="#reciclagem-pontos" class="btn-primary w-full">Encontrar pontos de recolha</a>' +
-    '<a href="#reciclagem-registar" class="btn-outline w-full">Registar entrega</a>' +
-    '</section>' +
-    '</main>';
+  const card = function (tone, icon, title, body, extra) {
+    return '<div class="ds-rc-gcard ds-rc-gcard--' + tone + '"><span class="ds-rc-gcard__icon material-icons" aria-hidden="true">' + icon + '</span>' +
+      '<div class="ds-rc-gcard__body"><h3 class="ds-h3">' + title + '</h3>' + body + (extra || '') + '</div></div>';
+  };
+  const src = RECYCLING_GUIDE_SOURCE;
+  return '<div class="ds-page ds-rc-page">' + recyclingTopbar('#reciclagem', 'Voltar à Reciclagem') +
+    '<main class="ds-main">' +
+    '<div class="ds-pagehead"><h1 class="ds-greeting">Guia de reciclagem</h1><p class="ds-subtitle">Como encaminhar medicamentos fora de uso com segurança.</p></div>' +
+    '<section class="ds-card ds-card--hero ds-rc-why" aria-labelledby="h-rc-why"><span class="material-icons ds-rc-why__icon" aria-hidden="true">recycling</span>' +
+    '<div><h2 class="ds-h2" id="h-rc-why">Porque é importante</h2><p>Medicamentos e embalagens não devem ir para o lixo comum nem para a sanita. Entregá-los numa farmácia aderente protege a tua saúde e o ambiente.</p></div></section>' +
+    '<section class="ds-section" aria-labelledby="h-rc-steps"><h2 class="ds-h2" id="h-rc-steps">Como preparar a entrega</h2><ol class="ds-rc-steps" id="rc-steps">' +
+    '<li class="ds-rc-step"><span class="ds-step__n" aria-hidden="true">1</span><div><h3 class="ds-h3">Separa o que vais entregar</h3><p>Medicamentos fora de prazo, sobras, embalagens vazias e medicamentos veterinários.</p></div></li>' +
+    '<li class="ds-rc-step"><span class="ds-step__n" aria-hidden="true">2</span><div><h3 class="ds-h3">Remove dados pessoais</h3><p>Apaga etiquetas com o teu nome e mantém as embalagens fechadas.</p></div></li>' +
+    '<li class="ds-rc-step"><span class="ds-step__n" aria-hidden="true">3</span><div><h3 class="ds-h3">Entrega no local certo</h3><p>Leva tudo a uma farmácia ou parafarmácia aderente (Valormed).</p></div></li>' +
+    '</ol></section>' +
+    '<section class="ds-section" aria-labelledby="h-rc-what"><h2 class="ds-h2" id="h-rc-what">O que entregar e o que não</h2><div class="ds-rc-gcards" id="rc-guide-cards">' +
+    card('ok', 'check_circle', 'O que entregar', '<p>Blisters, frascos, bisnagas, caixas e folhetos.</p>') +
+    card('warn', 'do_not_disturb_on', 'O que não vai para o contentor', '<ul id="rc-not-accepted"><li>Agulhas, seringas e outros objetos que cortam ou picam</li><li>Termómetros de mercúrio e aparelhos elétricos</li><li>Material de pensos: gaze, algodão, álcool, água oxigenada</li><li>Produtos químicos e detergentes</li><li>Fraldas</li><li>Radiografias (só em campanhas próprias)</li></ul>',
+      '<p class="ds-rc-src">Fonte: DECO PROteste (ver Fontes).</p>') +
+    card('warn', 'block', 'O que não fazer', '<p>Não deites no lixo comum nem na sanita.</p>') +
+    card('brand', 'location_on', 'Onde entregar', '<p>Farmácias e parafarmácias aderentes.</p>') +
+    card('brand', 'verified_user', 'Cuidados', '<p>Embalagens fechadas e sem dados pessoais.</p>') +
+    '</div></section>' +
+    '<section class="ds-section" aria-labelledby="h-rc-doubts"><h2 class="ds-h2" id="h-rc-doubts">Tens dúvidas?</h2>' +
+    '<p class="ds-message ds-rc-status" id="rc-doubts"><span class="material-icons" aria-hidden="true">help</span><span>Pergunta na farmácia antes de entregar, sobretudo se não souberes se um produto pode ir para o contentor. Este guia é informação geral.</span></p></section>' +
+    '<section class="ds-article__sources" id="rc-sources" aria-labelledby="h-rc-sources"><h2 class="ds-h3" id="h-rc-sources">Fontes</h2><ul>' +
+    '<li><a class="ds-link" href="' + src.url + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(src.title) + '</a> (consultada a ' + fmtDayPt(src.checked) + '): o que pode e o que não pode ir para o contentor.</li></ul>' +
+    '<p>Os restantes conselhos vêm da versão anterior deste guia e não têm fonte indicada.</p></section>' +
+    '<div class="ds-rc-cta"><a href="#reciclagem-pontos" class="ds-btn ds-btn--primary ds-btn--block" id="rc-guide-pontos">Encontrar pontos de recolha</a>' +
+    '<a href="#reciclagem-registar" class="ds-btn ds-btn--secondary ds-btn--block" id="rc-guide-registar">Registar entrega</a></div>' +
+    '</main></div>';
 }
 
-function viewReciclagemPontos() {
-  const pointsHtml = RECYCLING_POINTS.map(function (p, i) {
-    var distLabel = p.distanceCalc || '—';
-    return '<li><button type="button" class="block w-full text-left p-4 app-card map-point-item" data-idx="' + i + '">' +
-      '<div class="flex items-start gap-3"><span class="material-icons text-primary">location_on</span>' +
-      '<div><p class="font-medium">' + p.name + '</p>' +
-      '<p class="text-sm text-on-surface-variant">' + p.address + '</p>' +
-      '<p class="text-sm flex items-center gap-1"><span class="material-icons text-sm">straighten</span> ' + distLabel + '</p></div></div></button></li>';
-  }).join('');
-  return pageHeader('Localizador de Pontos', '#reciclagem') +
-    '<main class="app-main bg-white space-y-4">' +
-    '<div class="flex items-center justify-between gap-2">' +
-    '<div class="flex items-center gap-2">' +
-    '<button type="button" id="btn-use-location" class="btn-primary px-4 py-2 rounded-xl flex items-center gap-2"><span class="material-icons">my_location</span><span>Usar a minha localização</span></button>' +
-    '<button type="button" id="btn-refresh-location" class="btn-outline px-4 py-2 rounded-xl flex items-center gap-2"><span class="material-icons">refresh</span><span>Atualizar localização</span></button>' +
-    '</div>' +
-    '<div id="map-status" class="text-xs text-on-surface-variant"></div>' +
-    '</div>' +
-    '<div class="flex flex-wrap gap-2">' +
-    '<button type="button" class="chip chip--active map-radius" data-radius="all">Todas</button>' +
-    '<button type="button" class="chip chip--ghost map-radius" data-radius="5">Até 5 km</button>' +
-    '</div>' +
-    '<div id="recycling-map" class="map-card" aria-label="Mapa de pontos de recolha"></div>' +
-    '<ul class="space-y-3" id="map-points-list">' + pointsHtml + '</ul></main>';
+function viewReciclagemRegistar() {
+  const today = todayStr();
+  const names = RECYCLING_POINTS.map(function (p) { return '<option value="' + escapeHtml(p.name) + '"></option>'; }).join('');
+  const opt = function (k) {
+    const v = RECYCLING_VOLUMES[k]; const n = v.boxes + v.blisters + v.bottles;
+    return '<label class="ds-opt ds-rc-vol" for="rc-vol-' + k + '"><input type="radio" name="volume" value="' + k + '" id="rc-vol-' + k + '" class="ds-rc-radio" />' +
+      '<span class="ds-opt__text"><span class="ds-opt__name">' + RECYCLING_VOLUME_LABEL[k] + '</span><span class="ds-opt__sub">Cerca de ' + n + ' embalagens</span></span></label>';
+  };
+  return '<div class="ds-page ds-rc-page">' + recyclingTopbar('#reciclagem', 'Voltar à Reciclagem') +
+    '<main class="ds-main">' +
+    '<div class="ds-pagehead"><h1 class="ds-greeting">Registar entrega</h1><p class="ds-subtitle">Regista uma entrega que já fizeste numa farmácia.</p></div>' +
+    '<form id="form-recycling" class="ds-form" novalidate>' +
+    '<div class="ds-message ds-message--error" id="rc-errors" role="alert" tabindex="-1" hidden></div>' +
+    '<div class="ds-step" id="rc-step-date" role="group" aria-labelledby="h-rc-date"><h2 class="ds-step__title" id="h-rc-date"><span class="ds-step__n" aria-hidden="true">1</span>Quando entregaste?</h2>' +
+    '<div class="ds-formfield"><label class="ds-label" for="rc-date">Data da entrega</label>' +
+    '<input type="date" id="rc-date" name="date" class="ds-input" value="' + today + '" max="' + today + '" required aria-describedby="rc-date-help" /></div>' +
+    '<p class="ds-help" id="rc-date-help">Só entregas já feitas: hoje ou um dia anterior.</p></div>' +
+    '<div class="ds-step" id="rc-step-place" role="group" aria-labelledby="h-rc-place"><h2 class="ds-step__title" id="h-rc-place"><span class="ds-step__n" aria-hidden="true">2</span>Onde entregaste?</h2>' +
+    '<div class="ds-formfield"><label class="ds-label" for="rc-pharmacy">Farmácia <span class="ds-label__opt">(opcional)</span></label>' +
+    '<input type="text" id="rc-pharmacy" name="pharmacyName" class="ds-input" list="rc-pharmacies" maxlength="120" autocomplete="off" aria-describedby="rc-pharmacy-help" />' +
+    '<datalist id="rc-pharmacies">' + names + '</datalist></div>' +
+    '<p class="ds-help" id="rc-pharmacy-help">Escolhe uma da lista ou escreve o nome.</p></div>' +
+    '<div class="ds-step" id="rc-step-volume" role="group" aria-labelledby="h-rc-volume"><h2 class="ds-step__title" id="h-rc-volume"><span class="ds-step__n" aria-hidden="true">3</span>Quanto entregaste?</h2>' +
+    '<p class="ds-step__help" id="rc-volume-help">Escolhe o tamanho mais parecido. É uma estimativa: não precisas de contar.</p>' +
+    '<div class="ds-opts" role="radiogroup" aria-describedby="rc-volume-help">' + RECYCLING_VOLUME_ORDER.map(opt).join('') + '</div></div>' +
+    '<section class="ds-step ds-review" id="rc-step-review" aria-labelledby="h-rc-review"><h2 class="ds-step__title" id="h-rc-review"><span class="ds-step__n" aria-hidden="true">4</span>Confirmar</h2>' +
+    '<dl id="recycling-summary">' +
+    '<div class="ds-review__row"><dt>Data</dt><dd id="rc-rev-date">—</dd></div>' +
+    '<div class="ds-review__row"><dt>Farmácia</dt><dd id="rc-rev-place">—</dd></div>' +
+    '<div class="ds-review__row"><dt>Quantidade</dt><dd id="rc-rev-volume">—</dd></div></dl>' +
+    '<label class="ds-rc-check" for="rc-done"><input type="checkbox" id="rc-done" name="done" required /><span>Confirmo que já entreguei estas embalagens.</span></label></section>' +
+    '<button type="submit" class="ds-btn ds-btn--primary ds-btn--lg ds-btn--block" id="rc-submit"><span class="material-icons" aria-hidden="true">check</span>Guardar entrega</button>' +
+    '</form></main></div>';
+}
+
+/** Um ponto da lista (o número é o mesmo do marcador no mapa). */
+function recyclingPointItem(p, i, active) {
+  const km = recyclingSession.dist[i];
+  return '<li class="ds-rc-point' + (active ? ' is-active' : '') + '" data-idx="' + i + '">' +
+    '<button type="button" class="map-point-item ds-rc-point__main" data-idx="' + i + '" aria-describedby="rc-map-help"' + (active ? ' aria-current="true"' : '') + '>' +
+    '<span class="ds-rc-num" aria-hidden="true">' + (i + 1) + '</span>' +
+    '<span class="ds-rc-point__text"><span class="ds-rc-point__name">' + escapeHtml(p.name) + '</span>' +
+    (p.address ? '<span class="ds-rc-point__addr">' + escapeHtml(p.address) + '</span>' : '') +
+    (typeof km === 'number' ? '<span class="ds-rc-point__dist"><span class="material-icons" aria-hidden="true">near_me</span>' + recyclingKm(km) + ' em linha reta</span>' : '') +
+    (active ? '<span class="ds-badge ds-badge--brand ds-rc-point__sel">Selecionado</span>' : '') + '</span></button>' +
+    '<a href="#reciclagem-ponto?id=' + i + '" class="ds-rc-point__more" aria-label="Ver detalhes: ' + escapeHtml(p.name) + '">Detalhes<span class="material-icons" aria-hidden="true">chevron_right</span></a></li>';
+}
+
+function viewReciclagemPontos(params) {
+  params = params || {};
+  const sel = RECYCLING_POINTS[parseInt(params.ponto, 10)] ? parseInt(params.ponto, 10) : -1;
+  return '<div class="ds-page ds-rc-page">' + recyclingTopbar('#reciclagem', 'Voltar à Reciclagem') +
+    '<main class="ds-main">' +
+    '<div class="ds-pagehead"><h1 class="ds-greeting">Pontos de recolha</h1><p class="ds-subtitle">Farmácias onde podes entregar medicamentos fora de uso. Confirma sempre na farmácia se tem contentor Valormed.</p></div>' +
+    '<section class="ds-card ds-rc-loc" id="rc-loc" aria-labelledby="h-rc-loc"><h2 class="ds-h3" id="h-rc-loc">Ordenar pela distância até ti</h2>' +
+    '<p class="ds-note" id="rc-loc-explain">Se quiseres, a app usa a tua localização só neste ecrã para calcular a distância a cada farmácia. O cálculo é feito no teu dispositivo: a localização não é guardada nem enviada pela app. O mapa passa a mostrar a tua zona.</p>' +
+    '<div class="ds-rc-loc__btns"><button type="button" id="btn-use-location" class="ds-btn ds-btn--primary"><span class="material-icons" aria-hidden="true">my_location</span>Usar a minha localização</button>' +
+    '<button type="button" id="btn-refresh-location" class="ds-btn ds-btn--secondary" hidden><span class="material-icons" aria-hidden="true">refresh</span>Atualizar localização</button></div>' +
+    '<p class="ds-message ds-rc-status" id="map-status" role="status" aria-live="polite" hidden></p></section>' +
+    '<section class="ds-section" aria-labelledby="h-rc-map"><h2 class="ds-h2" id="h-rc-map">Mapa</h2>' +
+    '<div class="ds-rc-mapwrap"><div id="recycling-map" class="ds-rc-map" role="region" aria-label="Mapa de pontos de recolha. A lista abaixo tem a mesma informação."></div>' +
+    '<div class="ds-rc-mapcta" id="rc-map-cta" hidden><p>Para ver as farmácias no mapa, a app envia ao OpenStreetMap só as moradas delas. Nenhum dado teu é enviado.</p>' +
+    '<button type="button" class="ds-btn ds-btn--primary" id="btn-show-points"><span class="material-icons" aria-hidden="true">pin_drop</span>Mostrar pontos no mapa</button></div></div>' +
+    '<p class="ds-note" id="rc-map-help">Toca num número no mapa ou num ponto da lista: o mesmo local fica destacado nos dois.</p></section>' +
+    '<section class="ds-section" aria-labelledby="h-rc-list"><div class="ds-section__head"><h2 class="ds-h2" id="h-rc-list">Lista de farmácias</h2><span class="ds-section__meta" id="rc-list-count" aria-live="polite">' + RECYCLING_POINTS.length + ' pontos</span></div>' +
+    '<nav class="ds-chips" id="rc-radius" aria-label="Distância" hidden><button type="button" class="ds-chip map-radius" data-radius="all" aria-pressed="true">Todas</button><button type="button" class="ds-chip map-radius" data-radius="5" aria-pressed="false">Até 5 km</button></nav>' +
+    '<ul class="ds-rc-points" id="map-points-list">' + RECYCLING_POINTS.map(function (p, i) { return recyclingPointItem(p, i, i === sel); }).join('') + '</ul>' +
+    '<p class="ds-note" id="rc-points-source"><span class="material-icons" aria-hidden="true">info</span>Lista de exemplo da app (farmácias do Porto), sem fonte verificada. Horários e recolha: confirma na farmácia.</p></section>' +
+    '</main></div>';
 }
 
 function viewReciclagemPonto(params) {
-  const id = parseInt(params.id, 10);
-  const p = RECYCLING_POINTS[id];
-  if (!p) return viewReciclagemPontos();
-  return pageHeader(p.name, '#reciclagem-pontos') +
-    '<main class="app-main space-y-2 bg-white"><p><span class="material-icons align-middle text-lg mr-1">location_on</span> ' + p.address + '</p><p><span class="material-icons align-middle text-lg mr-1">straighten</span> ' + p.distance + '</p><p class="text-sm text-on-surface-variant">Ponto de recolha Valormed.</p></main>';
+  const i = parseInt(params && params.id, 10);
+  const p = RECYCLING_POINTS[i];
+  if (!p) {
+    return '<div class="ds-page ds-rc-page">' + recyclingTopbar('#reciclagem-pontos', 'Voltar à lista') + '<main class="ds-main">' +
+      '<div class="ds-empty" id="rc-point-missing"><p class="ds-empty__title">Este ponto não existe.</p><a href="#reciclagem-pontos" class="ds-btn ds-btn--secondary" data-replace="1">Ver a lista de pontos</a></div></main></div>';
+  }
+  const km = recyclingSession.dist[i];
+  const hasCoords = typeof p.lat === 'number' && typeof p.lng === 'number';
+  const dir = hasCoords
+    ? { href: 'https://www.openstreetmap.org/directions?route=%3B' + p.lat.toFixed(5) + '%2C' + p.lng.toFixed(5), label: 'Direções no OpenStreetMap' }
+    : (p.address ? { href: 'https://www.openstreetmap.org/search?query=' + encodeURIComponent(p.address), label: 'Procurar no OpenStreetMap' } : null);
+  const row = function (icon, k, v, id) { return '<div class="ds-rc-drow" id="' + id + '"><span class="material-icons" aria-hidden="true">' + icon + '</span><div><dt>' + k + '</dt><dd>' + v + '</dd></div></div>'; };
+  return '<div class="ds-page ds-rc-page">' + recyclingTopbar('#reciclagem-pontos', 'Voltar à lista') +
+    '<main class="ds-main">' +
+    '<div class="ds-pagehead"><p class="ds-rc-kicker"><span class="ds-rc-num" aria-hidden="true">' + (i + 1) + '</span>Ponto de recolha</p><h1 class="ds-greeting ds-rc-title" id="rc-point-name">' + escapeHtml(p.name) + '</h1></div>' +
+    '<dl class="ds-card ds-rc-detail" id="rc-point-info">' +
+    (p.address ? row('location_on', 'Morada', escapeHtml(p.address), 'rc-point-addr') : '') +
+    row('near_me', 'Distância', typeof km === 'number' ? recyclingKm(km) + ' em linha reta, a partir da tua localização' : 'Por calcular. Usa "Usar a minha localização" na lista.', 'rc-point-dist') +
+    row('recycling', 'Recolha', 'Confirma na farmácia se tem contentor Valormed.', 'rc-point-collect') + '</dl>' +
+    '<div class="ds-rc-cta">' +
+    '<a href="#reciclagem-pontos?ponto=' + i + '" class="ds-btn ds-btn--primary ds-btn--block" id="rc-point-map" data-replace="1" data-idx="' + i + '"><span class="material-icons" aria-hidden="true">map</span>Ver no mapa</a>' +
+    (dir ? '<a href="' + dir.href + '" class="ds-btn ds-btn--secondary ds-btn--block" id="rc-point-dir" target="_blank" rel="noopener noreferrer"><span class="material-icons" aria-hidden="true">directions</span>' + dir.label + '<span class="sr-only"> (abre noutro separador)</span></a>' +
+      '<p class="ds-note" id="rc-point-dir-note">Abre o site do OpenStreetMap só com o destino. A app não envia a tua localização.</p>' : '') +
+    '<button type="button" class="back-btn ds-btn ds-btn--quiet ds-btn--block" data-back="#reciclagem-pontos">Voltar à lista</button></div>' +
+    '<p class="ds-note" id="rc-point-source"><span class="material-icons" aria-hidden="true">info</span>Ponto da lista de exemplo da app, sem fonte verificada.</p>' +
+    '</main></div>';
 }
 
 function viewReciclagemHistorico() {
-  const list = getRecyclingDeliveries().slice().reverse();
-  const listHtml = list.length === 0 ? '<p class="text-on-surface-variant">Nenhuma entrega registada.</p>' : '<ul class="space-y-3">' + list.map(function (d) { return '<li class="p-3 app-card"><p class="font-medium">' + (d.date || '') + '</p><p class="text-sm">' + (d.totalPackages || 0) + ' embalagens · ' + (d.points || 0) + ' pontos' + (d.pharmacyName ? ' · ' + d.pharmacyName : '') + '</p></li>'; }).join('') + '</ul>';
-  return pageHeader('Histórico de Reciclagem', '#reciclagem') +
-    '<main class="app-main bg-white">' + listHtml + '</main>';
+  const list = recyclingSorted(recyclingDeliveriesSafe());
+  let body;
+  if (!list.length) {
+    body = '<div class="ds-empty" id="rc-hist-empty"><div class="ds-empty__art"><span class="material-icons" aria-hidden="true">history</span></div>' +
+      '<p class="ds-empty__title">Ainda não há entregas registadas.</p><p class="ds-empty__text">Depois de entregares medicamentos numa farmácia, regista a entrega para a veres aqui.</p>' +
+      '<a href="#reciclagem-registar" class="ds-btn ds-btn--primary" id="rc-hist-cta">Registar entrega</a></div>';
+  } else {
+    const groups = [];
+    list.forEach(function (d) {
+      const date = recyclingDate(d);
+      const key = date ? date.slice(0, 7) : 'sem-data';
+      let g = groups.find(function (x) { return x.key === key; });
+      if (!g) { g = { key: key, title: date ? MESES_LONGOS[+date.slice(5, 7) - 1] + ' de ' + date.slice(0, 4) : 'Sem data', items: [] }; groups.push(g); }
+      g.items.push(d);
+    });
+    body = '<div class="ds-history ds-rc-hist" id="rc-hist">' + groups.map(function (g, gi) {
+      return '<section class="ds-histday" aria-labelledby="h-rc-g' + gi + '"><h2 class="ds-h3" id="h-rc-g' + gi + '">' + g.title + ' <span class="ds-section__meta">(' + g.items.length + ')</span></h2><ul class="ds-rc-entries">' +
+        g.items.map(function (d) {
+          const date = recyclingDate(d);
+          const vol = recyclingVolumeOf(d);
+          const n = typeof d.totalPackages === 'number' && d.totalPackages > 0 ? d.totalPackages : null;
+          const what = [vol ? RECYCLING_VOLUME_LABEL[vol] : null, n ? 'cerca de ' + n + ' embalagens (estimativa)' : null].filter(Boolean).join(', ');
+          return '<li class="ds-rc-entry"><span class="ds-rc-entry__date" aria-hidden="true">' + (date ? '<b>' + (+date.slice(8, 10)) + '</b>' + MESES_CURTOS[+date.slice(5, 7) - 1] : '<b>—</b>') + '</span>' +
+            '<div class="ds-rc-entry__body"><p class="ds-rc-entry__title">' + (d.pharmacyName ? escapeHtml(String(d.pharmacyName)) : 'Farmácia não indicada') + '</p>' +
+            '<p class="ds-rc-entry__sub"><span class="sr-only">' + (date ? escapeHtml(fmtDayPt(date)) : 'Sem data') + '. </span>' + (what ? escapeHtml(what) : 'Quantidade não indicada') + '</p></div></li>';
+        }).join('') + '</ul></section>';
+    }).join('') + '</div>';
+  }
+  return '<div class="ds-page ds-rc-page">' + recyclingTopbar('#reciclagem', 'Voltar à Reciclagem') +
+    '<main class="ds-main">' +
+    '<div class="ds-pagehead"><div class="ds-pagehead__row"><h1 class="ds-greeting">Histórico de entregas</h1>' + (list.length ? '<span class="ds-section__meta" id="rc-hist-count">' + list.length + (list.length === 1 ? ' entrega' : ' entregas') + '</span>' : '') + '</div>' +
+    '<p class="ds-subtitle">As entregas que registaste, da mais recente para a mais antiga.</p></div>' +
+    body +
+    (list.length ? '<a href="#reciclagem-registar" class="ds-btn ds-btn--secondary ds-btn--block" id="rc-hist-add"><span class="material-icons" aria-hidden="true">add</span>Registar outra entrega</a>' : '') +
+    '</main></div>';
 }
 
 function getLastReadDicaId() {
@@ -1474,7 +1617,14 @@ function runRoute() {
 
 function afterRender(path, params) {
   setupFab();
-  if (path === 'reciclagem-pontos') initRecyclingMap();
+  if (path === 'reciclagem-pontos') initRecyclingMap(params);
+  var rcMapBtn = document.getElementById('rc-point-map');
+  if (rcMapBtn) rcMapBtn.addEventListener('click', function (e) {
+    // "Ver no mapa": se vieste da lista, volta a ela (sem duplicar a página no histórico) com o ponto destacado.
+    var st = null; try { st = JSON.parse(sessionStorage.getItem('dailymed_nav_session') || 'null'); } catch (x) { st = null; }
+    var prev = st && st.idx > 0 && Array.isArray(st.stack) ? st.stack[st.idx - 1] : null;
+    if (prev && /^#reciclagem-pontos(\?|$)/.test(prev)) { e.preventDefault(); e.stopPropagation(); recyclingSession.select = parseInt(rcMapBtn.dataset.idx, 10); history.back(); }
+  });
 
   // O botão "Voltar" é tratado por um único listener delegado (ver init), sem listeners duplicados por render.
   if (restoreFocus) {
@@ -1920,29 +2070,53 @@ function afterRender(path, params) {
 
   var formRecycling = document.getElementById('form-recycling');
   if (formRecycling) {
-    formRecycling.querySelector('select[name="volume"]').addEventListener('change', function () {
-      var v = RECYCLING_VOLUMES[this.value];
-      if (!v) return;
-      var boxes = v.boxes, blisters = v.blisters, bottles = v.bottles;
-      var total = boxes + blisters + bottles;
-      var green = boxes * GREEN_UNITS.box + blisters * GREEN_UNITS.blister + bottles * GREEN_UNITS.bottle;
-      var points = boxes * POINTS_UNIT.box + blisters * POINTS_UNIT.blister + bottles * POINTS_UNIT.bottle;
-      var summaryDiv = document.getElementById('recycling-summary');
-      if (summaryDiv) { summaryDiv.classList.remove('hidden'); summaryDiv.textContent = 'Caixas: ' + boxes + ', Blisters: ' + blisters + ', Frascos: ' + bottles + '. Total: ' + total + ' embalagens. Unidades verdes: ' + green + '. Pontos: ' + points + '.'; }
-    });
+    // Registo de entrega (Sprint 4, fase 5B): mesmos campos gravados de sempre; a data passa a poder ser escolhida (hoje ou antes).
+    var rcVal = function (name) { var el = formRecycling.querySelector('[name="' + name + '"]:checked') || formRecycling.querySelector('[name="' + name + '"]:not([type="radio"])'); return el ? el.value : ''; };
+    var rcReview = function () {
+      var date = rcVal('date'); var place = (formRecycling.elements.pharmacyName.value || '').trim(); var vol = rcVal('volume'); var v = RECYCLING_VOLUMES[vol];
+      document.getElementById('rc-rev-date').textContent = /^\d{4}-\d{2}-\d{2}$/.test(date) ? fmtDayPt(date) : '—';
+      document.getElementById('rc-rev-place').textContent = place || 'Não indicada';
+      document.getElementById('rc-rev-volume').textContent = v ? RECYCLING_VOLUME_LABEL[vol] + ' (cerca de ' + (v.boxes + v.blisters + v.bottles) + ' embalagens, estimativa)' : '—';
+      formRecycling.querySelectorAll('.ds-rc-vol').forEach(function (l) { l.classList.toggle('is-selected', !!l.querySelector('input:checked')); });
+    };
+    formRecycling.addEventListener('input', rcReview);
+    formRecycling.addEventListener('change', rcReview);
+    rcReview();
     formRecycling.addEventListener('submit', function (e) {
       e.preventDefault();
-      var fd = new FormData(formRecycling);
-      var vol = fd.get('volume');
-      var v = RECYCLING_VOLUMES[vol];
-      if (!v) return;
+      var errBox = document.getElementById('rc-errors');
+      var errors = [];
+      var date = rcVal('date'); var today = todayStr();
+      var vol = rcVal('volume'); var v = RECYCLING_VOLUMES[vol];
+      formRecycling.querySelectorAll('.ds-step').forEach(function (s) { s.classList.remove('has-error'); });
+      var dateEl = document.getElementById('rc-date');
+      dateEl.removeAttribute('aria-invalid');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) errors.push({ step: 'rc-step-date', focus: 'rc-date', text: 'Indica a data da entrega.' });
+      else if (date > today) errors.push({ step: 'rc-step-date', focus: 'rc-date', text: 'A data não pode ser futura: regista só entregas já feitas.' });
+      if (!v) errors.push({ step: 'rc-step-volume', focus: 'rc-vol-pequeno', text: 'Escolhe a quantidade (tamanho do saco).' });
+      if (!document.getElementById('rc-done').checked) errors.push({ step: 'rc-step-review', focus: 'rc-done', text: 'Confirma que a entrega já foi feita.' });
+      if (errors.length) {
+        errors.forEach(function (x) { var s = document.getElementById(x.step); if (s) s.classList.add('has-error'); if (x.focus === 'rc-date') dateEl.setAttribute('aria-invalid', 'true'); });
+        errBox.innerHTML = '<span class="material-icons" aria-hidden="true">error</span><div><p class="ds-message__title">Falta corrigir:</p><ul>' + errors.map(function (x) { return '<li>' + escapeHtml(x.text) + '</li>'; }).join('') + '</ul></div>';
+        errBox.hidden = false;
+        var f = document.getElementById(errors[0].focus); if (f) f.focus();
+        return;
+      }
+      errBox.hidden = true;
       var boxes = v.boxes, blisters = v.blisters, bottles = v.bottles;
       var total = boxes + blisters + bottles;
       var greenUnits = boxes * GREEN_UNITS.box + blisters * GREEN_UNITS.blister + bottles * GREEN_UNITS.bottle;
       var points = boxes * POINTS_UNIT.box + blisters * POINTS_UNIT.blister + bottles * POINTS_UNIT.bottle;
-      var savedDelivery = addRecyclingDelivery({ id: genId(), date: todayStr(), boxes: boxes, blisters: blisters, bottles: bottles, totalPackages: total, greenUnits: greenUnits, points: points, pharmacyName: fd.get('pharmacyName') || null });
-      if (!savedDelivery) { showToast('Não foi possível guardar a entrega (este separador está só de leitura).', 'error'); return; }
-      showToast('Entrega registada', 'check_circle');
+      var place = (formRecycling.elements.pharmacyName.value || '').trim();
+      var savedDelivery = addRecyclingDelivery({ id: genId(), date: date, boxes: boxes, blisters: blisters, bottles: bottles, totalPackages: total, greenUnits: greenUnits, points: points, pharmacyName: place || null });
+      if (!savedDelivery) {
+        errBox.innerHTML = '<span class="material-icons" aria-hidden="true">error</span><span>Não foi possível guardar a entrega: este separador está só de leitura. Fecha os outros separadores da DailyMed e tenta de novo.</span>';
+        errBox.hidden = false; errBox.focus();
+        showToast('Não foi possível guardar a entrega (este separador está só de leitura).', 'error');
+        return;
+      }
+      setUiFlash('recycling', savedDelivery.id);
+      showToast('Entrega registada com sucesso.', 'check_circle');
       navigateAfterSave('reciclagem');
     });
   }
@@ -2002,239 +2176,255 @@ function afterRender(path, params) {
   }
 }
 
-function initRecyclingMap() {
+/**
+ * Localizador (Sprint 4, fase 5B). Lista e mapa mostram os mesmos pontos com o mesmo número.
+ * Pedidos externos, só os de sempre: imagens do mapa (OpenStreetMap) ao abrir; moradas das farmácias ao Nominatim
+ * só depois de "Mostrar pontos no mapa" ou "Usar a minha localização" (ficam em cache em dailymed_geo_*).
+ * A localização do utilizador só é pedida por ação explícita, fica em memória e nunca é enviada nem guardada.
+ */
+function initRecyclingMap(params) {
   var mapEl = document.getElementById('recycling-map');
-  if (!mapEl || typeof L === 'undefined') return;
-  if (mapEl._leaflet_id) return;
-  recyclingMapState.active = true;
-  recyclingMapState.mapEl = mapEl;
-  recyclingMapState.abortController = new AbortController();
-  var fallbackCenter = [38.7223, -9.1393];
-  var map = L.map(mapEl).setView(fallbackCenter, 13);
-  recyclingMapState.map = map;
-  var statusEl = document.getElementById('map-status');
   var listEl = document.getElementById('map-points-list');
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; OpenStreetMap',
-  }).addTo(map);
-  var markers = [];
+  if (!mapEl || !listEl) return;
+  if (mapEl._leaflet_id) return;
+  teardownRecyclingMap(); // um mapa anterior ainda ativo (ex.: o mesmo ecrã redesenhado)
+  var state = recyclingMapState;
+  state.active = true;
+  state.mapEl = mapEl;
+  state.abortController = new AbortController();
+  var statusEl = document.getElementById('map-status');
+  var ctaEl = document.getElementById('rc-map-cta');
+  var radiusNav = document.getElementById('rc-radius');
+  var countEl = document.getElementById('rc-list-count');
+  var btnLoc = document.getElementById('btn-use-location');
+  var btnRefresh = document.getElementById('btn-refresh-location');
+  var btnShow = document.getElementById('btn-show-points');
+  var wanted = recyclingSession.select != null ? recyclingSession.select : parseInt(params && params.ponto, 10);
+  recyclingSession.select = null;
+  var selected = RECYCLING_POINTS[wanted] ? wanted : -1;
+  var radius = 'all';
+  var userLatLng = null; // só em memória, enquanto este ecrã está aberto
+  var map = null, markers = {}, userMarker = null, tileErrorShown = false;
+  var STATUS_ICON = { info: 'info', ok: 'check_circle', warn: 'warning', error: 'error', busy: 'hourglass_top' };
 
-  function renderMarkers(points) {
-    markers.forEach(function (m) { map.removeLayer(m); });
-    markers = [];
-    points.forEach(function (p, idx) {
-      if (typeof p.lat !== 'number' || typeof p.lng !== 'number') return;
-      var m = L.marker([p.lat, p.lng], { title: p.name }).addTo(map).bindPopup(p.name);
-      m.on('click', function () { highlightListItem(idx); });
-      markers.push(m);
-    });
+  function setStatus(kind, text, code) {
+    if (!statusEl) return;
+    if (!text) { statusEl.hidden = true; statusEl.textContent = ''; statusEl.removeAttribute('data-state'); return; }
+    statusEl.className = 'ds-message ' + (kind === 'ok' || kind === 'warn' || kind === 'error' ? 'ds-message--' + kind : 'ds-rc-status');
+    statusEl.innerHTML = '<span class="material-icons" aria-hidden="true">' + STATUS_ICON[kind] + '</span><span>' + escapeHtml(text) + '</span>';
+    statusEl.setAttribute('data-state', code || kind);
+    statusEl.hidden = false;
   }
-
-  function highlightListItem(idx) {
-    if (!listEl) return;
-    listEl.querySelectorAll('.map-point-item').forEach(function (el) {
-      el.classList.toggle('is-active', el.dataset.idx === String(idx));
-    });
+  function hasCoords(p) { return typeof p.lat === 'number' && typeof p.lng === 'number' && !Number.isNaN(p.lat) && !Number.isNaN(p.lng); }
+  function geoKey(address) { return 'dailymed_geo_' + encodeURIComponent(address); }
+  function getCachedCoords(address) {
+    try {
+      var data = JSON.parse(localStorage.getItem(geoKey(address)) || 'null');
+      return data && typeof data.lat === 'number' && typeof data.lng === 'number' ? { lat: data.lat, lng: data.lng } : null;
+    } catch (e) { return null; }
   }
+  function setCachedCoords(address, coords) { try { backgroundWrite(geoKey(address), JSON.stringify(coords)); } catch (e) {} }
+  function applyCache() { RECYCLING_POINTS.forEach(function (p) { if (p.address && !hasCoords(p)) { var c = getCachedCoords(p.address); if (c) { p.lat = c.lat; p.lng = c.lng; } } }); }
+  function allLocated() { return RECYCLING_POINTS.every(function (p) { return !p.address || hasCoords(p); }); }
 
-  function updateList(points) {
-    if (!listEl) return;
-    var hasDistances = points.some(function (p) { return !!p.distanceCalc && p.distanceCalc !== '—'; });
-    var nearestIdx = -1;
-    if (hasDistances) {
-      for (var i = 0; i < points.length; i += 1) {
-        if (typeof points[i]._dist === 'number') { nearestIdx = i; break; }
-      }
+  /* ----- lista ----- */
+  function ordered() {
+    var idx = RECYCLING_POINTS.map(function (p, i) { return i; });
+    var d = recyclingSession.dist;
+    if (Object.keys(d).length) idx.sort(function (a, b) { var da = d[a], db = d[b]; if (da == null) return 1; if (db == null) return -1; return da - db; });
+    if (radius !== 'all') idx = idx.filter(function (i) { return typeof d[i] === 'number' && d[i] <= radius; });
+    return idx;
+  }
+  function renderList() {
+    var idx = ordered();
+    if (!idx.length) {
+      listEl.innerHTML = '<li class="ds-empty" id="rc-no-points"><p class="ds-empty__title">Nenhuma farmácia da lista fica a menos de ' + radius + ' km de ti.</p>' +
+        '<button type="button" class="ds-btn ds-btn--secondary" id="rc-show-all">Ver todas as farmácias</button></li>';
+      document.getElementById('rc-show-all').addEventListener('click', function () { setRadius('all'); });
+    } else {
+      listEl.innerHTML = idx.map(function (i) { return recyclingPointItem(RECYCLING_POINTS[i], i, i === selected); }).join('');
     }
-    listEl.innerHTML = points.map(function (p, i) {
-      var distLabel = hasDistances ? (p.distanceCalc || '—') : 'Ativar localização';
-      var badge = (i === nearestIdx) ? '<span class="nearest-badge">Mais perto</span>' : '';
-      return '<li><button type="button" class="block w-full text-left p-4 app-card map-point-item" data-idx="' + i + '">' +
-        '<div class="flex items-start gap-3"><span class="material-icons text-primary">location_on</span>' +
-        '<div><p class="font-medium">' + p.name + '</p>' +
-        '<p class="text-sm text-on-surface-variant">' + p.address + '</p>' +
-        '<div class="flex items-center gap-2 mt-1">' + badge + '<p class="text-sm flex items-center gap-1"><span class="material-icons text-sm">straighten</span> ' + distLabel + '</p></div></div></div></button></li>';
-    }).join('');
-    listEl.querySelectorAll('.map-point-item').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var idx = parseInt(btn.dataset.idx, 10);
-        var p = points[idx];
-        if (p && typeof p.lat === 'number' && typeof p.lng === 'number') {
-          map.setView([p.lat, p.lng], 15);
-          if (markers[idx]) markers[idx].openPopup();
-        }
-        highlightListItem(idx);
-      });
+    if (countEl) countEl.textContent = idx.length + (idx.length === 1 ? ' ponto' : ' pontos');
+    if (map) renderMarkers(idx);
+  }
+  function setRadius(r) {
+    radius = r === 'all' ? 'all' : parseFloat(r);
+    document.querySelectorAll('.map-radius').forEach(function (b) { b.setAttribute('aria-pressed', String(String(b.dataset.radius) === String(r))); });
+    renderList();
+  }
+  listEl.addEventListener('click', function (e) {
+    var btn = e.target.closest('.map-point-item');
+    if (!btn) return;
+    select(parseInt(btn.dataset.idx, 10), 'list');
+  });
+  document.querySelectorAll('.map-radius').forEach(function (b) { b.addEventListener('click', function () { setRadius(b.dataset.radius); }); });
+
+  /* ----- seleção partilhada ----- */
+  function select(i, from) {
+    var p = RECYCLING_POINTS[i];
+    if (!p) return;
+    selected = i;
+    listEl.querySelectorAll('.ds-rc-point').forEach(function (li) {
+      var on = li.dataset.idx === String(i);
+      li.classList.toggle('is-active', on);
+      var b = li.querySelector('.map-point-item');
+      if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+      var badge = li.querySelector('.ds-rc-point__sel');
+      if (on && !badge) b.querySelector('.ds-rc-point__text').insertAdjacentHTML('beforeend', '<span class="ds-badge ds-badge--brand ds-rc-point__sel">Selecionado</span>');
+      if (!on && badge) badge.remove();
     });
-  }
-
-  function applyFilter(points, radiusKm) {
-    var items = points.slice();
-    if (radiusKm && radiusKm !== 'all') {
-      items = items.filter(function (p) { return typeof p._dist === 'number' && p._dist <= radiusKm; });
+    Object.keys(markers).forEach(function (k) { markers[k].setIcon(markerIcon(+k, +k === i)); });
+    if (from === 'map') {
+      var li = listEl.querySelector('.ds-rc-point[data-idx="' + i + '"]');
+      if (li && li.scrollIntoView) li.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
-    return items;
+    if (map && markers[i]) {
+      if (from !== 'map') map.setView([p.lat, p.lng], Math.max(map.getZoom(), 15));
+      markers[i].openPopup();
+      setStatus('info', 'Selecionado: ' + (i + 1) + '. ' + p.name + '.', 'selected');
+    } else if (map) {
+      setStatus('info', 'Selecionado: ' + (i + 1) + '. ' + p.name + '. Ainda não está no mapa: carrega em "Mostrar pontos no mapa".', 'selected');
+    } else {
+      setStatus('info', 'Selecionado: ' + (i + 1) + '. ' + p.name + '. O mapa não está disponível: usa a morada da lista.', 'selected');
+    }
   }
 
-  function renderAll(points) {
-    updateList(points);
-    renderMarkers(points);
+  /* ----- mapa ----- */
+  function markerIcon(i, active) {
+    return L.divIcon({ className: 'ds-rc-marker' + (active ? ' is-active' : ''), html: '<span>' + (i + 1) + '</span>', iconSize: [44, 44], iconAnchor: [22, 22], popupAnchor: [0, -20] });
+  }
+  function renderMarkers(idx) {
+    Object.keys(markers).forEach(function (k) { map.removeLayer(markers[k]); });
+    markers = {};
+    idx.forEach(function (i) {
+      var p = RECYCLING_POINTS[i];
+      if (!hasCoords(p)) return;
+      var m = L.marker([p.lat, p.lng], { icon: markerIcon(i, i === selected), title: (i + 1) + '. ' + p.name, alt: (i + 1) + '. ' + p.name, keyboard: true, riseOnHover: true }).addTo(map);
+      m.bindPopup('<strong>' + (i + 1) + '. ' + escapeHtml(p.name) + '</strong>' + (p.address ? '<br>' + escapeHtml(p.address) : '') + '<br><a href="#reciclagem-ponto?id=' + i + '">Ver detalhes</a>');
+      m.on('click', function () { select(i, 'map'); });
+      var el = m.getElement(); // teclado: Enter ou espaço num marcador com foco selecionam o ponto
+      if (el) el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(i, 'map'); } });
+      markers[i] = m;
+    });
+    if (ctaEl) ctaEl.hidden = allLocated() || !RECYCLING_POINTS.length;
+  }
+  function fitTo(points) {
+    var ll = points.filter(hasCoords).map(function (p) { return [p.lat, p.lng]; });
+    if (userLatLng) ll.push(userLatLng);
+    if (ll.length === 1) map.setView(ll[0], 15);
+    else if (ll.length) map.fitBounds(ll, { padding: [36, 36], maxZoom: 15 });
   }
 
-  function setStatus(text) {
-    if (statusEl) statusEl.textContent = text || '';
-  }
-
-  function sleep(ms) {
-    return new Promise(function (res) { setTimeout(res, ms); });
-  }
-
+  function sleep(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
   function geocodeAddress(address) {
-    if (!address) return Promise.resolve(null);
     var url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=0&q=' + encodeURIComponent(address);
-    return fetch(url, { headers: { 'Accept-Language': 'pt-PT' }, signal: recyclingMapState.abortController.signal })
-      .then(function (r) { return r.json(); })
+    return fetch(url, { headers: { 'Accept-Language': 'pt-PT' }, signal: state.abortController.signal })
+      .then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
       .then(function (data) {
         if (!Array.isArray(data) || !data.length) return null;
-        var first = data[0];
-        return { lat: parseFloat(first.lat), lng: parseFloat(first.lon) };
+        var c = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+        return Number.isNaN(c.lat) || Number.isNaN(c.lng) ? null : c;
       })
       .catch(function () { return null; });
   }
-
-  function getCachedCoords(address) {
-    try {
-      var key = 'dailymed_geo_' + encodeURIComponent(address);
-      var raw = localStorage.getItem(key);
-      if (!raw) return null;
-      var data = JSON.parse(raw);
-      if (!data || typeof data.lat !== 'number' || typeof data.lng !== 'number') return null;
-      return { lat: data.lat, lng: data.lng };
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function setCachedCoords(address, coords) {
-    try {
-      var key = 'dailymed_geo_' + encodeURIComponent(address);
-      backgroundWrite(key, JSON.stringify(coords));
-    } catch (e) {}
-  }
-
-  async function geocodeAllPoints() {
-    if (geocodeAllPoints._done) return;
-    if (!recyclingMapState.active) return;
-    setStatus('A localizar pontos…');
-    var updated = false;
-    RECYCLING_POINTS.forEach(function (p) {
-      if (!p.address || (typeof p.lat === 'number' && typeof p.lng === 'number')) return;
-      var cached = getCachedCoords(p.address);
-      if (cached) {
-        p.lat = cached.lat;
-        p.lng = cached.lng;
-        updated = true;
+  var locating = null;
+  /** Encontra no mapa os pontos que ainda não têm coordenadas (envia só as moradas das farmácias). */
+  function locatePoints() {
+    if (locating) return locating;
+    locating = (async function () {
+      var missing = RECYCLING_POINTS.filter(function (p) { return p.address && !hasCoords(p); });
+      if (!missing.length) return { failed: 0 };
+      setStatus('busy', 'A procurar as farmácias no mapa…', 'locating-points');
+      if (btnShow) btnShow.disabled = true;
+      var failed = 0;
+      for (var k = 0; k < missing.length; k += 1) {
+        if (!state.active) return { failed: failed, aborted: true };
+        var p = missing[k];
+        var coords = await geocodeAddress(p.address);
+        if (!state.active) return { failed: failed, aborted: true };
+        if (coords) { p.lat = coords.lat; p.lng = coords.lng; setCachedCoords(p.address, coords); } else failed += 1;
+        if (k < missing.length - 1) await sleep(1000); // regra de utilização do Nominatim: no máximo 1 pedido por segundo
       }
-    });
-    if (updated) renderAll(RECYCLING_POINTS);
-    var allDone = RECYCLING_POINTS.every(function (p) { return typeof p.lat === 'number' && typeof p.lng === 'number'; });
-    if (allDone) {
-      setStatus('');
-      geocodeAllPoints._done = true;
+      if (btnShow) btnShow.disabled = false;
+      return { failed: failed, total: missing.length };
+    })().then(function (r) { locating = null; return r; });
+    return locating;
+  }
+  function reportLocate(r) {
+    if (!r || r.aborted) return;
+    if (r.total && r.failed === r.total) setStatus('error', 'Não foi possível encontrar as farmácias no mapa (sem ligação ou serviço indisponível). A lista continua disponível.', 'geocode-failed');
+    else if (r.failed) setStatus('warn', r.failed + (r.failed === 1 ? ' farmácia não foi encontrada' : ' farmácias não foram encontradas') + ' no mapa. Continuam na lista.', 'geocode-partial');
+    else if (r.total) setStatus('ok', 'Farmácias mostradas no mapa.', 'points-shown');
+  }
+
+  /* ----- localização do utilizador ----- */
+  function requestLocation() {
+    if (!('geolocation' in navigator) || !navigator.geolocation) {
+      setStatus('warn', 'A localização não está disponível neste dispositivo ou browser. Podes usar a lista e o mapa na mesma.', 'unavailable');
       return;
     }
-    for (var i = 0; i < RECYCLING_POINTS.length; i += 1) {
-      if (!recyclingMapState.active) return;
-      var p = RECYCLING_POINTS[i];
-      if (!p.address) continue;
-      if (typeof p.lat === 'number' && typeof p.lng === 'number') continue;
-      var cached = getCachedCoords(p.address);
-      var coords = cached || await geocodeAddress(p.address);
-      if (!recyclingMapState.active) return;
-      if (coords && !Number.isNaN(coords.lat) && !Number.isNaN(coords.lng)) {
-        p.lat = coords.lat;
-        p.lng = coords.lng;
-        if (!cached) setCachedCoords(p.address, coords);
-      }
-      await sleep(1000);
-    }
-    setStatus('');
-    geocodeAllPoints._done = true;
-  }
-
-  function requestLocation(showBusy) {
-    if (!navigator.geolocation) {
-      setStatus('Localização indisponível.');
-      return;
-    }
-    setStatus(showBusy ? 'A atualizar…' : 'A obter localização…');
+    setStatus('busy', 'A obter a tua localização…', 'locating');
+    btnLoc.disabled = true; btnLoc.setAttribute('aria-busy', 'true');
     navigator.geolocation.getCurrentPosition(function (pos) {
-      var lat = pos.coords.latitude;
-      var lng = pos.coords.longitude;
-      var sorted = RECYCLING_POINTS.slice().map(function (p) {
-        var dist = (typeof p.lat === 'number' && typeof p.lng === 'number')
-          ? haversineKm(lat, lng, p.lat, p.lng)
-          : null;
-        var pretty = (dist != null) ? dist.toFixed(1) + ' km' : '—';
-        return Object.assign({}, p, { distanceCalc: pretty, _dist: dist });
-      }).sort(function (a, b) {
-        if (a._dist == null) return 1;
-        if (b._dist == null) return -1;
-        return a._dist - b._dist;
+      if (!state.active) return;
+      userLatLng = [pos.coords.latitude, pos.coords.longitude];
+      locatePoints().then(function (r) {
+        if (!state.active) return;
+        btnLoc.disabled = false; btnLoc.removeAttribute('aria-busy');
+        var d = {};
+        RECYCLING_POINTS.forEach(function (p, i) { if (hasCoords(p)) d[i] = haversineKm(userLatLng[0], userLatLng[1], p.lat, p.lng); });
+        recyclingSession.dist = d;
+        if (radiusNav) radiusNav.hidden = false;
+        if (btnRefresh) btnRefresh.hidden = false;
+        renderList();
+        if (map) {
+          if (userMarker) map.removeLayer(userMarker);
+          userMarker = L.circleMarker(userLatLng, { radius: 9, color: '#ffffff', weight: 3, fillColor: '#6b55a8', fillOpacity: 1 }).addTo(map).bindPopup('A tua localização (aproximada)');
+          fitTo(ordered().map(function (i) { return RECYCLING_POINTS[i]; })); // tu e as farmácias da lista
+        }
+        if (!Object.keys(d).length) setStatus('warn', 'Não foi possível calcular distâncias: as farmácias não foram encontradas no mapa. A lista continua disponível.', 'no-distances');
+        else setStatus('ok', 'Lista ordenada pela distância até ti (em linha reta).' + (r && r.failed ? ' ' + r.failed + ' sem distância.' : ''), 'ok');
       });
-      setStatus('');
-      map.setView([lat, lng], 13);
-      L.circleMarker([lat, lng], { radius: 6, color: '#3b82f6', fillColor: '#3b82f6', fillOpacity: 0.6 }).addTo(map).bindPopup('A tua localização');
-      var radiusSel = document.querySelector('.map-radius.chip--active')?.dataset.radius || 'all';
-      var radiusVal = radiusSel === 'all' ? 'all' : parseFloat(radiusSel);
-      var filtered = applyFilter(sorted, radiusVal);
-      renderAll(filtered);
-    }, function () {
-      setStatus('Localização não permitida.');
-      showToast('Não foi possível obter a localização', 'warning');
-      map.setView(fallbackCenter, 13);
-      var radiusSel = document.querySelector('.map-radius.chip--active')?.dataset.radius || 'all';
-      var radiusVal = radiusSel === 'all' ? 'all' : parseFloat(radiusSel);
-      renderAll(applyFilter(RECYCLING_POINTS, radiusVal));
-    }, { enableHighAccuracy: true, timeout: 5000 });
+    }, function (err) {
+      if (!state.active) return;
+      btnLoc.disabled = false; btnLoc.removeAttribute('aria-busy');
+      var code = err && err.code;
+      if (code === 1) setStatus('warn', 'Não deste permissão para usar a localização. Podes ver a lista e o mapa na mesma. Para mudar, altera a permissão nas definições do browser.', 'denied');
+      else if (code === 3) setStatus('warn', 'A localização demorou demasiado a responder. Tenta outra vez ou usa a lista.', 'timeout');
+      else setStatus('warn', 'Não foi possível saber a tua localização agora. A lista e o mapa continuam disponíveis.', 'unavailable');
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
   }
-
-  renderAll(RECYCLING_POINTS);
-  setStatus('Ativa a localização ou atualiza para calcular distâncias.');
-
-  var btnLoc = document.getElementById('btn-use-location');
-  if (btnLoc) btnLoc.addEventListener('click', function () {
-    geocodeAllPoints();
-    requestLocation(false);
-  });
-  var btnRefresh = document.getElementById('btn-refresh-location');
-  if (btnRefresh) btnRefresh.addEventListener('click', function () {
-    geocodeAllPoints();
-    requestLocation(true);
+  if (btnLoc) btnLoc.addEventListener('click', requestLocation);
+  if (btnRefresh) btnRefresh.addEventListener('click', requestLocation);
+  if (btnShow) btnShow.addEventListener('click', function () {
+    locatePoints().then(function (r) { if (!state.active) return; renderList(); fitTo(RECYCLING_POINTS); reportLocate(r); });
   });
 
-  document.querySelectorAll('.map-radius').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      document.querySelectorAll('.map-radius').forEach(function (b) {
-        b.classList.remove('chip--active');
-        b.classList.add('chip--ghost');
-      });
-      btn.classList.add('chip--active');
-      btn.classList.remove('chip--ghost');
-      var radiusSel = btn.dataset.radius || 'all';
-      var radiusVal = radiusSel === 'all' ? 'all' : parseFloat(radiusSel);
-      var points = RECYCLING_POINTS;
-      if (points.some(function (p) { return p._dist != null; })) {
-        points = points.slice().sort(function (a, b) {
-          if (a._dist == null) return 1;
-          if (b._dist == null) return -1;
-          return a._dist - b._dist;
-        });
-      }
-      renderAll(applyFilter(points, radiusVal));
-    });
-  });
+  /* ----- arranque ----- */
+  applyCache(); // só o que já está guardado neste dispositivo; nenhum pedido
+  if (Object.keys(recyclingSession.dist).length && radiusNav) radiusNav.hidden = false; // distâncias já calculadas nesta sessão
+  if (typeof L === 'undefined') {
+    mapEl.setAttribute('data-state', 'unavailable');
+    mapEl.innerHTML = '<div class="ds-rc-mapfail" id="rc-map-fail"><span class="material-icons" aria-hidden="true">map</span><p>O mapa não está disponível agora (sem ligação?). Usa a lista abaixo: tem os mesmos pontos.</p></div>';
+    if (ctaEl) ctaEl.hidden = true;
+    renderList();
+    if (selected >= 0) select(selected, 'list');
+    return;
+  }
+  map = L.map(mapEl, { scrollWheelZoom: false });
+  state.map = map;
+  map.setView([41.1579, -8.6291], 13); // Porto, onde ficam os pontos da lista
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' })
+    .on('tileerror', function () {
+      if (tileErrorShown || !state.active) return;
+      tileErrorShown = true;
+      mapEl.setAttribute('data-tiles', 'error');
+      setStatus('warn', 'As imagens do mapa não carregaram (sem ligação ou serviço indisponível). A lista continua disponível.', 'tiles-failed');
+    }).addTo(map);
+  mapEl.setAttribute('data-state', 'ready');
+  renderList();
+  if (RECYCLING_POINTS.some(hasCoords)) fitTo(selected >= 0 && hasCoords(RECYCLING_POINTS[selected]) ? [RECYCLING_POINTS[selected]] : RECYCLING_POINTS);
+  if (selected >= 0) select(selected, 'list');
 }
 
 function showAddMedicationModal() {

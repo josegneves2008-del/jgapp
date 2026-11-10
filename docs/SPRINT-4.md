@@ -353,3 +353,95 @@ Os tempos que estavam guardados (3, 5, 4 e 3 min) não batiam com o texto. Agora
 ## Limitações
 - No modo em colunas, a ordem de leitura com o teclado vai coluna a coluna (é a ordem do código, que é a mesma da lista).
 - A imagem da constipação fica desfocada no artigo por ter baixa resolução. É preciso uma imagem melhor, com licença conhecida.
+
+# Fase 5B: Reciclagem
+
+Mantêm-se as mesmas rotas (`#reciclagem`, `-registar`, `-guia`, `-pontos`, `-ponto`, `-historico`), a mesma chave `dailymed_recycling_deliveries` e o mesmo formato de cada entrega: `{id, date, boxes, blisters, bottles, totalPackages, greenUnits, points, pharmacyName}`. Os registos antigos `{id, volume, date}` continuam a ser lidos. A gravação continua a passar por `addRecyclingDelivery`, através do `DMStore`, e por isso mantém a proteção entre separadores. Não foram alterados `v2-core.js`, `v2-store.js`, a migração, o stock nem o histórico de medicação.
+
+## Inventário do que existia
+- **Página principal:** embalagens, "unidades verdes", pontos, níveis e frases de impacto ambiental. Estes números eram estimativas fixas pelo tamanho do saco (Pequeno 2/3/1, Médio 5/8/2, Grande 10/15/5). Com registos antigos `{volume}` mostrava o estado vazio, o que era um erro.
+- **Registo:** tamanho do saco e farmácia (opcional). A data era sempre a de hoje.
+- **Guia:** 3 passos e 4 cartões, sem fontes.
+- **Localizador:** Leaflet (unpkg), mosaicos do OpenStreetMap e o Nominatim para as moradas. Havia 5 farmácias do Porto escritas no código, sem fonte e sem coordenadas. O mapa abria em Lisboa e os pontos só apareciam depois de partilhar a localização.
+- **Detalhe:** mostrava "Ponto de recolha Valormed" sem confirmação e uma distância sempre "—".
+- **Histórico:** lista simples.
+
+## Decisões do José (Etapa A)
+1. Pontos e nível ficam numa secção discreta, marcada como jogo e estimativa. Deixam de ser mostradas as "unidades verdes" e as frases de impacto ambiental. Os valores continuam guardados.
+2. As 5 farmácias mantêm-se, com o aviso "Confirma na farmácia se tem contentor Valormed". Sai a frase "Ponto de recolha Valormed".
+3. As moradas só são enviadas ao Nominatim depois de "Mostrar pontos no mapa" ou de "Usar a minha localização".
+4. O guia passa a dizer o que não vai para o contentor, com a fonte DECO PROteste.
+
+## Páginas
+- **Reciclagem:**
+  - Resumo real: número de entregas e data e farmácia da última.
+  - Estado vazio simpático.
+  - 4 atalhos grandes com texto.
+  - Pontos DailyMed, rotulados como jogo e estimativa.
+  - Depois de guardar aparece "Entrega registada com sucesso.".
+- **Guia:**
+  - "Porque é importante", os 3 passos (texto anterior), "O que entregar e o que não", "Tens dúvidas?" e "Fontes".
+  - Diz que os outros conselhos não têm fonte.
+- **Registar:**
+  - 4 passos: data (hoje ou antes, nunca futura), farmácia (sugestões da lista ou texto livre), quantidade (estimativa) e confirmação ("Confirmo que já entreguei…").
+  - Mostra os erros todos juntos e põe o foco no primeiro.
+  - Num separador só de leitura explica porque não grava.
+- **Localizador:**
+  - Explicação antes de pedir a localização.
+  - Mapa centrado no Porto, com marcadores numerados de 44 px.
+  - Lista equivalente: selecionar na lista ou no mapa destaca o mesmo ponto nos dois, com o texto "Selecionado" e não só com cor. Também funciona com o teclado.
+  - Mensagens próprias para estes estados:
+
+    | Estado | Situação |
+    |---|---|
+    | `ok` | localização obtida |
+    | `denied` | permissão recusada |
+    | `unavailable` | localização indisponível |
+    | `timeout` | tempo de espera esgotado |
+    | `tiles-failed` | as imagens do mapa não carregaram |
+    | `unavailable` (mapa) | o Leaflet não carregou |
+    | `geocode-failed` | a procura das moradas falhou |
+    | `no-distances` | há localização mas nenhuma farmácia tem coordenadas |
+    | lista vazia com "Ver todas" | nenhum ponto a menos de 5 km |
+
+  - Distâncias em linha reta, só quando são calculadas.
+- **Detalhe:**
+  - Mostra a morada, a distância (ou "Por calcular") e o aviso sobre a recolha.
+  - "Ver no mapa" volta à lista com o ponto destacado.
+  - "Direções no OpenStreetMap" leva só o destino.
+- **Histórico:**
+  - Agrupado por mês, do mais recente para o mais antigo. As entregas sem data ficam no fim.
+  - Mostra o tamanho do saco e "cerca de N embalagens (estimativa)" só quando existem.
+  - Ignora entradas inválidas.
+
+## Privacidade e pedidos externos
+| Pedido | Quando | O que leva |
+|---|---|---|
+| `unpkg.com/leaflet@1.9.4` | em todas as páginas (já era assim) | nada do utilizador |
+| `tile.openstreetmap.org` | ao abrir o localizador | a zona visível do mapa: o Porto ou, depois de "Usar a minha localização", a tua zona (isto é dito no ecrã) |
+| `nominatim.openstreetmap.org` | só depois de "Mostrar pontos no mapa" ou "Usar a minha localização" | apenas as moradas das 5 farmácias, 1 pedido por segundo, uma vez (ficam em `dailymed_geo_*`) |
+| `openstreetmap.org/directions` | só ao tocar em "Direções", noutro separador | as coordenadas da farmácia |
+
+A localização do utilizador só é pedida depois de um clique. Fica em memória enquanto o ecrã está aberto e nunca é enviada nem guardada. Os dados de medicação nunca são enviados.
+
+## Para revisão
+1. As 5 farmácias não têm fonte. Convém substituí-las por dados oficiais ou remover a lista.
+2. O guia diz "medicamentos veterinários" e "remove dados pessoais / apaga etiquetas" sem fonte.
+3. Os pontos e níveis são uma estimativa pelo tamanho do saco. Se forem para continuar, convém explicar no próprio jogo como são calculados.
+
+## Testes
+`tests/browser/sprint4-reciclagem.e2e.js` (151 verificações) cobre:
+- atalhos, estado vazio, contadores reais e registos antigos;
+- registo: validações, data futura, revisão, confirmação, formato dos dados, persistência, histórico do browser, teclado, v2 e separador só de leitura;
+- guia e fonte;
+- localizador: nenhum pedido ao abrir, pedidos só com as moradas, correspondência entre mapa e lista, teclado, localização autorizada, recusada, indisponível, tempo esgotado e inexistente, sem resultados, falha de rede e mapa indisponível;
+- detalhe e histórico (ordem, registos incompletos, formato inesperado);
+- 320 px, iPhone SE, Pixel 7 e desktop nos dois temas (contraste AA, toque ≥ 44 px, nada tapado) e foco visível.
+
+Como o ambiente de testes não tem internet, o Leaflet 1.9.4 vem de `node_modules`. Foi acrescentado como dependência só de desenvolvimento e é a mesma versão que a app carrega. As imagens do mapa são um mosaico neutro (`tests/browser/fixtures-tile.png`) e as coordenadas das moradas são fictícias.
+
+## Limitações
+- A lista de farmácias é de exemplo e só cobre o Porto. Não há pesquisa por localidade.
+- Não há campo de observações, porque acrescentá-lo mudaria o formato dos registos (é preciso autorização).
+- No tema escuro as imagens do mapa são só escurecidas, porque o OpenStreetMap não tem um estilo escuro próprio.
+- O Leaflet continua a vir do unpkg em todas as páginas, como antes.
