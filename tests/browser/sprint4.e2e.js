@@ -109,9 +109,9 @@ async function main() {
     chk('folha do design system carregada depois do custom.css', await p.evaluate(() => { const l = [...document.querySelectorAll('link[rel=stylesheet]')].map((x) => x.getAttribute('href')); const a = l.findIndex((h) => /custom\.css/.test(h)), b = l.findIndex((h) => /design-system\.css/.test(h)); return a >= 0 && b > a; }));
     chk('tokens definidos (cor da marca, raio, tipografia)', await p.evaluate(() => { const cs = getComputedStyle(document.body); return cs.getPropertyValue('--ds-brand').trim() === '#6b55a8' && cs.getPropertyValue('--ds-r-card').trim() === '20px' && /Manrope/.test(cs.getPropertyValue('--ds-font')); }));
     chk('Home v2 usa o design system (body.ds-screen)', await p.evaluate(() => document.body.classList.contains('ds-screen') && !!document.querySelector('#app .ds-page')));
-    for (const h of ['#medicacao-detalhes?id=m1', '#medicacao']) { // #definicoes redesenhada na fase 5C
+    for (const [h, sel] of [['#medicacao-detalhes?id=m1', '.ds-md-detail'], ['#medicacao', '.ds-md-page']]) { // redesenhadas na fase 5D
       await go(p, h);
-      chk('página ainda não redesenhada mantém o aspeto anterior: ' + h, await p.evaluate(() => !document.body.classList.contains('ds-screen') && !document.querySelector('.ds-page')));
+      chk('página redesenhada na fase 5D usa o design system: ' + h, await p.evaluate((s) => document.body.classList.contains('ds-screen') && !!document.querySelector('.ds-page' + s), sel));
     }
     await go(p, '#definicoes');
     chk('página redesenhada na fase 5C usa o design system: #definicoes', await p.evaluate(() => document.body.classList.contains('ds-screen') && !!document.querySelector('.ds-page.ds-set-page')));

@@ -480,7 +480,7 @@ async function main() {
     for (const theme of ['claro', 'escuro']) {
     if (theme === 'escuro') await p.evaluate(() => { setSettings({ theme: 'dark' }); document.getElementById('body-theme').classList.add('dark'); });
     for (const [h, sels] of [['#calendario?m=2026-11&d=2026-11-05', ['label[for="cal-med"]', '#cal-day-title', '#cal-week .med-detail-title', '#cal-week-text', '.cal-rec__main strong', '.cal-rec__status', '#cal-title', '.cal-day__n']],
-      ['#medicacao-detalhes?id=m1', ['.med-detail-title', '#med-schedule p', '.med-detail-card dd, .med-detail-card p']], ['#home', ['#day-date', '#progress-today', '.day-chip__l', '.slot-name', '.section-label']],
+      ['#medicacao-detalhes?id=m1', ['.med-detail-title', '#med-schedule p', '.ds-md-card dd, .ds-md-card p']] /* fase 5D: os cartões da ficha passaram a .ds-md-card */, ['#home', ['#day-date', '#progress-today', '.day-chip__l', '.slot-name', '.section-label']],
       ['#medicacao-armario', ['label[for="armario-filter"]', '.med-card__name', '.med-card__meta', '#armario-count']], ['#relatorio', ['.report-title', '.report-table td']]]) {
       await go(p, h);
       const all = await p.evaluate(([src, list]) => { const f = eval(src); return list.flatMap((s) => f(s)); }, [CONTRAST, sels]);

@@ -643,19 +643,56 @@ function viewHome() {
     '</main>';
 }
 
+/* ---------- Medicamentos: categorias (Sprint 4, fase 5D) ----------
+   Contagens a partir de getMedications() (na v2 já sem os removidos). Mesmos destinos do Armário de sempre. */
+const CATEGORIA_ICON = {
+  'Diarreia': 'water_drop', 'Dores de Cabeça': 'psychology', 'Dores Musculares': 'fitness_center', 'Estômago': 'restaurant',
+  'Febre': 'thermostat', 'Garganta': 'record_voice_over', 'Gripes e Constipações': 'sick', 'Insónias': 'bedtime',
+  'Irritação Ocular': 'visibility', 'Pele': 'spa', 'Tosse': 'air', 'Vitaminas': 'eco', 'Vómitos': 'healing',
+};
+function medPlural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 function viewMedicacaoCategorias() {
-  let list = '';
-  list = '<a href="#medicacao-armario" class="block w-full py-3 px-4 rounded-xl bg-primary-container text-black font-medium text-center shadow-sm">Ver todos</a>';
-  list += '<a href="#medicacao-armario?filter=ativos" class="block w-full py-3 px-4 rounded-xl bg-primary-container text-black font-medium text-center shadow-sm">Medicação Diária</a>';
-  CATEGORIAS.forEach(function (c) {
-    if (c === 'Medicação Diária') return;
-    list += '<a href="#medicacao-armario?cat=' + encodeURIComponent(c) + '" class="block w-full py-3 px-4 rounded-xl bg-primary-container text-black font-medium text-center shadow-sm">' + c + '</a>';
-  });
-  return pageHeader('Armário de Medicamentos', '#home') +
-    '<main class="app-main space-y-3 bg-white">' +
-    '<button type="button" id="btn-adicionar-medicamento" class="flex items-center gap-3 w-full py-3 px-4 rounded-xl btn-primary font-medium"><span class="material-icons">add_circle_outline</span><span>Adicionar Medicamento</span></button>' +
-    '<h3 class="section-title text-center pt-2">Categorias de Medicamentos</h3>' +
-    '<div class="space-y-2">' + list + '</div></main>';
+  const meds = getMedications();
+  const active = meds.filter(function (m) { return m.isActive; }).length;
+  const byCat = {};
+  meds.forEach(function (m) { const c = m.category && String(m.category).trim() && m.category !== '---' ? m.category : null; if (!c) return; byCat[c] = byCat[c] || { total: 0, inactive: 0 }; byCat[c].total += 1; if (!m.isActive) byCat[c].inactive += 1; });
+  const extra = Object.keys(byCat).filter(function (c) { return CATEGORIAS.indexOf(c) === -1; }).sort(function (a, b) { return a.localeCompare(b, 'pt'); });
+  const used = CATEGORIAS.filter(function (c) { return byCat[c]; }).concat(extra);
+  const empty = CATEGORIAS.filter(function (c) { return !byCat[c]; });
+  const noCat = meds.length - used.reduce(function (s, c) { return s + byCat[c].total; }, 0);
+  const catCard = function (c, i) {
+    const n = byCat[c];
+    return '<a href="#medicacao-armario?cat=' + encodeURIComponent(c) + '" class="ds-md-cat" id="md-cat-' + i + '" data-cat="' + escapeHtml(c) + '">' +
+      '<span class="ds-md-cat__icon material-icons" aria-hidden="true">' + (CATEGORIA_ICON[c] || 'medication') + '</span>' +
+      '<span class="ds-md-cat__name">' + escapeHtml(c) + '</span>' +
+      '<span class="ds-md-cat__count">' + medPlural(n.total, 'medicamento', 'medicamentos') + (n.inactive ? '<span class="ds-md-cat__inactive">, ' + medPlural(n.inactive, 'inativo', 'inativos') + '</span>' : '') + '</span></a>';
+  };
+  let body;
+  if (!meds.length) {
+    body = '<div class="ds-empty" id="md-empty"><div class="ds-empty__art"><span class="material-icons" aria-hidden="true">medication</span></div>' +
+      '<p class="ds-empty__title">O teu armário está vazio.</p>' +
+      '<p class="ds-empty__text">Adiciona os medicamentos que tens em casa para os organizares por categoria e acompanhares a validade e o stock.</p>' +
+      '<button type="button" id="btn-adicionar-medicamento" class="ds-btn ds-btn--primary"><span class="material-icons" aria-hidden="true">add</span>Adicionar medicamento</button></div>';
+  } else {
+    body = '<section class="ds-section" aria-labelledby="h-md-quick"><h2 class="sr-only" id="h-md-quick">Acesso rápido</h2><div class="ds-md-quick" id="md-quick">' +
+      '<a href="#medicacao-armario" class="ds-md-tile ds-md-tile--primary" id="md-all"><span class="ds-md-tile__icon material-icons" aria-hidden="true">inventory_2</span><span class="ds-md-tile__text"><span class="ds-md-tile__title">Ver todos</span><span class="ds-md-tile__sub" id="md-all-count">' + medPlural(meds.length, 'medicamento', 'medicamentos') + '</span></span></a>' +
+      '<a href="#medicacao-armario?filter=ativos" class="ds-md-tile" id="md-active"><span class="ds-md-tile__icon material-icons" aria-hidden="true">event_available</span><span class="ds-md-tile__text"><span class="ds-md-tile__title">Em uso</span><span class="ds-md-tile__sub" id="md-active-count">' + medPlural(active, 'ativo', 'ativos') + '</span></span></a>' +
+      '<button type="button" id="btn-adicionar-medicamento" class="ds-md-tile"><span class="ds-md-tile__icon material-icons" aria-hidden="true">add</span><span class="ds-md-tile__text"><span class="ds-md-tile__title">Adicionar</span><span class="ds-md-tile__sub">À mão ou pela lista</span></span></button>' +
+      '<a href="#medicacao-pesquisar" class="ds-md-tile" id="md-search"><span class="ds-md-tile__icon material-icons" aria-hidden="true">search</span><span class="ds-md-tile__text"><span class="ds-md-tile__title">Pesquisar</span><span class="ds-md-tile__sub">Na lista Infomed, para adicionar</span></span></a>' +
+      '</div></section>' +
+      '<section class="ds-section" aria-labelledby="h-md-cats"><div class="ds-section__head"><h2 class="ds-h2" id="h-md-cats">Categorias</h2><span class="ds-section__meta" id="md-cats-count">' + used.length + ' com medicamentos' + '</span></div>' +
+      (used.length ? '<div class="ds-md-cats" id="md-cats">' + used.map(catCard).join('') + '</div>' : '<p class="ds-note" id="md-cats-none">Nenhum medicamento tem categoria. Podes escolher uma ao editar o medicamento.</p>') +
+      (noCat > 0 && used.length ? '<p class="ds-note" id="md-nocat"><span class="material-icons" aria-hidden="true">info</span>' + medPlural(noCat, 'medicamento não tem', 'medicamentos não têm') + ' categoria: vê-' + (noCat === 1 ? 'o' : 'os') + ' em "Ver todos".</p>' : '') +
+      (empty.length ? '<div class="ds-disclosure ds-md-empty" id="md-empty-cats"><button type="button" class="ds-md-empty__toggle" id="md-empty-toggle" aria-expanded="false" aria-controls="md-empty-list">Sem medicamentos (' + empty.length + ')<span class="material-icons" aria-hidden="true">expand_more</span></button>' +
+        '<nav class="ds-chips" id="md-empty-list" aria-label="Categorias sem medicamentos" hidden>' + empty.map(function (c) { return '<a href="#medicacao-armario?cat=' + encodeURIComponent(c) + '" class="ds-chip">' + escapeHtml(c) + '</a>'; }).join('') + '</nav></div>' : '') +
+      '</section>';
+  }
+  return '<div class="ds-page ds-md-page">' +
+    '<header class="ds-topbar"><button type="button" class="back-btn ds-iconbtn" data-back="#home" aria-label="Voltar"><span class="material-icons" aria-hidden="true">arrow_back</span></button>' +
+    '<img src="logo.png" alt="DailyMed" class="ds-topbar__logo" /><a href="#definicoes" class="ds-iconbtn" aria-label="Definições"><span class="material-icons" aria-hidden="true">settings</span></a></header>' +
+    '<main class="ds-main">' +
+    '<div class="ds-pagehead"><h1 class="ds-greeting">Medicamentos</h1><p class="ds-subtitle">O teu armário, organizado por categorias. Toca numa para ver os medicamentos.</p></div>' +
+    body + '</main></div>';
 }
 
 /** Texto do estado do stock para cartões e ficha (v2: saldo + unidade; v1: quantidade). */
@@ -839,84 +876,91 @@ function viewMedicacaoAdicionar(params) {
 }
 
 /** Horários configurados nos lembretes ativos deste medicamento (só leitura). */
+/* ---------- Ficha do medicamento (Sprint 4, fase 5D) ----------
+   Mostra só os campos preenchidos. Stock: V2UI.stockSummary na v2 (cálculos de sempre); quantidade guardada na v1. */
 function medScheduleSection(m) {
   var rems = getReminders().filter(function (r) { return r.isActive && r.medicationId === m.id; });
-  var times = [];
-  rems.forEach(function (r) { (r.times && r.times.length ? r.times : (r.time ? [r.time] : [])).forEach(function (t) { if (times.indexOf(t) === -1) times.push(t); }); });
-  times.sort();
-  return '<section class="med-detail-card" id="med-schedule"><h4 class="med-detail-title">Horários</h4>' +
-    (times.length ? '<p class="med-times">' + times.map(function (t) { return '<span class="pill">' + escapeHtml(t) + '</span>'; }).join('') + '</p>' +
-      '<a href="#lembretes" class="btn-link btn-link--primary">Gerir lembretes</a>'
-      : '<p class="text-sm">Sem lembretes ativos para este medicamento.</p><a href="#lembretes-novo" class="btn-link btn-link--primary">Criar lembrete</a>') +
-    '</section>';
+  var timesOf = function (r) { return (r.times && r.times.length ? r.times : (r.time ? [r.time] : [])).filter(Boolean).slice().sort(); };
+  var period = function (r) {
+    if (r.startDate && r.endDate) return 'De ' + fmtDayPt(r.startDate) + ' a ' + fmtDayPt(r.endDate);
+    if (r.startDate) return 'Desde ' + fmtDayPt(r.startDate) + ', sem data de fim';
+    if (r.endDate) return 'Até ' + fmtDayPt(r.endDate);
+    return 'Sem datas definidas';
+  };
+  var body = rems.length
+    ? '<ul class="ds-md-rems">' + rems.map(function (r, i) {
+        var t = timesOf(r);
+        return '<li class="ds-md-rem"><div class="ds-md-rem__head"><p class="ds-md-rem__label">' + (rems.length > 1 ? 'Lembrete ' + (i + 1) : 'Lembrete') + '</p>' +
+          '<a href="#lembretes-editar?id=' + encodeURIComponent(r.id) + '" class="ds-link" aria-label="Editar lembrete ' + (rems.length > 1 ? (i + 1) + ' ' : '') + 'de ' + escapeHtml(m.name || 'medicamento') + '"><span class="material-icons" aria-hidden="true">edit</span>Editar lembrete</a></div>' +
+          '<p class="med-times">' + (t.length ? t.map(function (x) { return '<span class="ds-md-time">' + escapeHtml(x) + '</span>'; }).join('') : '<span class="ds-note">Sem horas definidas</span>') + '</p>' +
+          '<p class="ds-md-rem__dates">' + escapeHtml(period(r)) + '</p></li>';
+      }).join('') + '</ul>' +
+      '<a href="#lembretes" class="ds-btn ds-btn--quiet ds-btn--block">Ver todos os lembretes</a>'
+    : '<p class="ds-md-none">Sem lembretes ativos para este medicamento.</p><a href="#lembretes-novo" class="ds-btn ds-btn--secondary ds-btn--block" id="md-new-rem"><span class="material-icons" aria-hidden="true">add_alarm</span>Criar lembrete</a>';
+  return '<section class="ds-card ds-md-card" id="med-schedule" aria-labelledby="h-md-schedule"><h2 class="med-detail-title ds-md-title" id="h-md-schedule"><span class="material-icons" aria-hidden="true">schedule</span>Horários</h2>' + body + '</section>';
 }
 
 function viewMedicacaoDetalhes(params) {
   const m = getMedicationById(params.id);
   if (!m) return viewMedicacaoCategorias();
-  const nameEsc = escapeHtml(m.name || 'Medicamento');
-  const dosageEsc = escapeHtml(m.dosage || '-');
-  const substanceEsc = escapeHtml(m.substance || '-');
-  const manufacturerEsc = escapeHtml(m.manufacturer || '-');
-  const posologyEsc = escapeHtml(m.posology || '-');
-  const indicationEsc = escapeHtml(m.indication || '-');
-  const categoryEsc = escapeHtml(m.category || '-');
-  const notesEsc = escapeHtml(cleanNotesFromLegacy(m.notes) || '-');
-  const validadeStr = formatDateYMD(m.expiryDate) || '-';
+  const idUrl = encodeURIComponent(m.id);
+  const name = m.name || 'Medicamento';
+  const val = function (x) { const t = x == null ? '' : String(x).trim(); return t && t !== '-' && t !== '---' ? t : ''; };
+  const notes = val(cleanNotesFromLegacy(m.notes));
+  const hasExpiry = !!val(m.expiryDate);
   const validity = getValidityStatus(m.expiryDate);
-  const validityBadge = validity.type === 'expired'
-    ? '<span class="pill pill--danger">Expirado</span>'
-    : validity.type === 'soon'
-      ? '<span class="pill pill--warning">Expira em breve</span>'
-      : '<span class="pill pill--ok">Válido</span>';
+  const vInfo = !hasExpiry ? { cls: '', label: 'Sem data de validade' }
+    : validity.type === 'expired' ? { cls: 'ds-badge--danger', label: 'Expirado' }
+    : validity.type === 'soon' ? { cls: 'ds-badge--warn', label: 'Expira em breve' } : { cls: 'ds-badge--ok', label: 'Válido' };
   const v2d = V2UI.isV2() ? DMStore.getV2() : null;
-  const stockStatus = v2d ? { type: !m.stockConfigured ? 'none' : (DailyMedV2.isLowStock(v2d, m.id) || DailyMedV2.openIssues(v2d, m.id).length ? 'low' : 'ok') } : getStockStatus(parseInt(m.quantity || 0, 10) || 0);
-  const stockBadge = stockStatus.type === 'none' ? '<span class="pill">Stock não configurado</span>' : stockStatus.type === 'low'
-    ? '<span class="pill pill--danger">Stock baixo</span>'
-    : stockStatus.type === 'medium'
-      ? '<span class="pill pill--warning">Stock médio</span>'
-      : '<span class="pill pill--ok">Stock OK</span>';
+  const stockStatus = v2d ? { type: !m.stockConfigured ? 'none' : (DailyMedV2.openIssues(v2d, m.id).length ? 'review' : (DailyMedV2.isLowStock(v2d, m.id) ? 'low' : 'ok')) } : getStockStatus(parseInt(m.quantity || 0, 10) || 0);
+  const sInfo = { none: { cls: '', label: 'Stock não configurado' }, review: { cls: 'ds-badge--warn', label: 'Stock por confirmar' }, low: { cls: 'ds-badge--danger', label: 'Stock baixo' }, medium: { cls: 'ds-badge--warn', label: 'Stock médio' }, ok: { cls: 'ds-badge--ok', label: 'Stock OK' } }[stockStatus.type];
   const safeImg = DailyMedImages.safeImageSrc(m.imageUri);
-  const imgBlock = safeImg
-    ? '<img src="' + escapeHtml(safeImg) + '" alt="" class="w-full max-h-52 object-contain rounded-2xl bg-gray-100 border border-gray-200" />'
-    : '<div class="med-hero-placeholder" data-image-placeholder="' + (m.imageUri || m.imageInvalid ? 'invalid' : 'none') + '"><span class="material-icons">medication</span></div>';
-  return pageHeader(nameEsc, '#medicacao-armario') +
-    '<main class="app-main space-y-4 bg-white">' +
-    '<section class="med-hero">' +
-    imgBlock +
-    '<div class="med-hero__info">' +
-    '<h3 class="med-hero__title">' + nameEsc + '</h3>' +
-    '<p class="med-hero__sub">' + dosageEsc + '</p>' +
-    '<div class="med-hero__chips">' + validityBadge + stockBadge + (m.isActive ? '<span class="pill pill--ok">Ativo</span>' : '<span class="pill">Inativo</span>') + '</div>' +
-    '</div>' +
-    '</section>' +
-    '<nav class="med-quick-actions" aria-label="Ações do medicamento">' +
-    '<a href="#medicacao-editar?id=' + encodeURIComponent(m.id) + '" class="med-quick"><span class="material-icons" aria-hidden="true">edit</span>Editar</a>' +
-    (v2d ? '<a href="#medicacao-stock?id=' + encodeURIComponent(m.id) + '" class="med-quick"><span class="material-icons" aria-hidden="true">inventory_2</span>Stock</a>' : '') +
-    '<a href="#medicacao-historico' + (v2d ? '?med=' + encodeURIComponent(m.id) : '') + '" class="med-quick"><span class="material-icons" aria-hidden="true">history</span>Histórico</a>' +
-    (v2d ? '<a href="#calendario?med=' + encodeURIComponent(m.id) + '" class="med-quick"><span class="material-icons" aria-hidden="true">calendar_month</span>Calendário</a>' : '') +
+  const media = safeImg
+    ? '<img src="' + escapeHtml(safeImg) + '" alt="Fotografia de ' + escapeHtml(name) + '" class="ds-md-photo" />'
+    : '<div class="ds-md-photo ds-md-photo--empty" data-image-placeholder="' + (m.imageUri || m.imageInvalid ? 'invalid' : 'none') + '" aria-hidden="true"><span class="material-icons">medication</span></div>';
+  const row = function (k, v) { return v ? '<div class="ds-md-row"><dt>' + k + '</dt><dd>' + escapeHtml(v) + '</dd></div>' : ''; };
+  const ident = row('Substância ativa', val(m.substance)) + row('Fabricante', val(m.manufacturer)) + row('Categoria', val(m.category)) + row('Dosagem', val(m.dosage));
+  const usage = row('Posologia', val(m.posology)) + row('Indicação terapêutica', val(m.indication)) + row('Notas', notes);
+  const usageHtml = usage && !notes ? usage + '<div class="ds-md-row"><dt>Notas</dt><dd class="ds-md-sub">Sem notas. Podes acrescentá-las em "Editar".</dd></div>' : usage;
+  const card = function (id, icon, title, inner) { return '<section class="ds-card ds-md-card" id="' + id + '" aria-labelledby="h-' + id + '"><h2 class="med-detail-title ds-md-title" id="h-' + id + '"><span class="material-icons" aria-hidden="true">' + icon + '</span>' + title + '</h2>' + inner + '</section>'; };
+  let stockHtml;
+  if (v2d) stockHtml = V2UI.stockSummary(m.id);
+  else {
+    const q = parseInt(m.quantity || 0, 10) || 0;
+    stockHtml = card('stock-card', 'inventory_2', 'Stock', '<p class="ds-md-big"><span id="stock-balance">' + q + '</span> ' + (q === 1 ? 'unidade' : 'unidades') + '</p>' +
+      '<p class="ds-md-sub">Quantidade guardada no medicamento. Altera-a em "Editar".</p>' +
+      (stockStatus.type === 'low' ? '<p class="ds-message ds-message--error"><span class="material-icons" aria-hidden="true">warning</span><span>Stock baixo (10 unidades ou menos).</span></p>' : ''));
+  }
+  const expiryHtml = card('md-validity', 'event', 'Validade', hasExpiry
+    ? '<dl class="ds-md-rows"><div class="ds-md-row"><dt>Data de validade</dt><dd class="ds-md-big" id="md-expiry">' + escapeHtml(fmtDayPt(m.expiryDate)) + '</dd></div></dl><p><span class="ds-badge ' + vInfo.cls + '" id="md-validity-state">' + vInfo.label + '</span></p>' +
+      (validity.type === 'expired' ? '<p class="ds-md-sub" id="md-expired-note">A data de validade já passou. Medicamentos fora do prazo podem ser entregues numa farmácia.</p><a href="#reciclagem-guia" class="ds-link" id="md-recycle"><span class="material-icons" aria-hidden="true">recycling</span>Ver o guia de reciclagem</a>' : '')
+    : '<p class="ds-md-none" id="md-expiry">Sem data de validade registada. Podes acrescentá-la em "Editar".</p>');
+  return '<div class="ds-page ds-md-page ds-md-detail">' +
+    '<header class="ds-topbar"><button type="button" class="back-btn ds-iconbtn" data-back="#medicacao-armario" aria-label="Voltar"><span class="material-icons" aria-hidden="true">arrow_back</span></button>' +
+    '<img src="logo.png" alt="DailyMed" class="ds-topbar__logo" /><span class="ds-topbar__spacer" aria-hidden="true"></span></header>' +
+    '<main class="ds-main">' +
+    '<section class="ds-md-hero' + (m.isActive ? '' : ' is-inactive') + '" aria-labelledby="md-name">' +
+    '<div class="ds-md-hero__media">' + media + '</div>' +
+    '<div class="ds-md-hero__text"><h1 class="ds-md-name" id="md-name">' + escapeHtml(name) + '</h1>' +
+    (val(m.dosage) ? '<p class="ds-md-dose" id="md-dose">' + escapeHtml(m.dosage) + '</p>' : '') +
+    '<p class="ds-md-badges" id="md-badges"><span class="ds-badge ' + (m.isActive ? 'ds-badge--ok' : '') + '" id="md-state">' + (m.isActive ? 'Ativo' : 'Inativo') + '</span>' +
+    '<span class="ds-badge ' + vInfo.cls + '">' + vInfo.label + '</span><span class="ds-badge ' + sInfo.cls + '" id="md-stock-state">' + sInfo.label + '</span></p></div></section>' +
+    '<nav class="med-quick-actions ds-md-actions" aria-label="Ações do medicamento">' +
+    '<a href="#medicacao-editar?id=' + idUrl + '" class="med-quick"><span class="material-icons" aria-hidden="true">edit</span>Editar</a>' +
+    (v2d ? '<a href="#medicacao-stock?id=' + idUrl + '" class="med-quick"><span class="material-icons" aria-hidden="true">inventory_2</span>Stock</a>' : '') +
+    '<a href="#medicacao-historico' + (v2d ? '?med=' + idUrl : '') + '" class="med-quick"><span class="material-icons" aria-hidden="true">history</span>Histórico</a>' +
+    (v2d ? '<a href="#calendario?med=' + idUrl + '" class="med-quick"><span class="material-icons" aria-hidden="true">calendar_month</span>Calendário</a>' : '') +
     '</nav>' +
-    medScheduleSection(m) +
-    '<section class="med-detail-card">' +
-    '<h4 class="med-detail-title">Detalhes</h4>' +
-    '<dl class="med-detail-grid">' +
-    '<div><dt>Substância ativa</dt><dd>' + substanceEsc + '</dd></div>' +
-    '<div><dt>Fabricante</dt><dd>' + manufacturerEsc + '</dd></div>' +
-    '<div><dt>Posologia</dt><dd>' + posologyEsc + '</dd></div>' +
-    '<div><dt>Indicação Terapêutica</dt><dd>' + indicationEsc + '</dd></div>' +
-    '<div><dt>Quantidade</dt><dd>' + escapeHtml(m.quantity ?? '-') + '</dd></div>' +
-    '<div><dt>Data de validade</dt><dd>' + validadeStr + '</dd></div>' +
-    '<div><dt>Categoria</dt><dd>' + categoryEsc + '</dd></div>' +
-    '<div><dt>Estado</dt><dd>' + (m.isActive ? 'Ativo' : 'Inativo') + '</dd></div>' +
-    '</dl>' +
-    '<div class="med-notes"><dt>Notas</dt><dd>' + notesEsc + '</dd></div>' +
-    '</section>' +
-    (v2d ? V2UI.stockSummary(m.id) : '') +
-    '<section class="med-actions">' +
-    '<a href="#medicacao-folheto?id=' + encodeURIComponent(m.id) + '" class="btn-outline w-full">Ver a minha ficha</a>' +
-    '<a href="#medicacao-interacoes" class="btn-ghost w-full">Ver interações</a>' +
-    '</section>' +
-    '</main>';
+    medScheduleSection(m) + stockHtml + expiryHtml +
+    (ident ? card('md-ident', 'badge', 'Identificação', '<dl class="ds-md-rows">' + ident + '</dl>') : '') +
+    (usage ? card('md-usage', 'description', 'Utilização', '<dl class="ds-md-rows">' + usageHtml + '</dl>' +
+      '<p class="ds-note" id="md-usage-note"><span class="material-icons" aria-hidden="true">info</span>Informação introduzida por ti. Não é uma prescrição validada: confirma sempre com o médico ou o farmacêutico.</p>') : '') +
+    '<section class="ds-section" aria-labelledby="h-md-more"><h2 class="ds-h2" id="h-md-more">Mais</h2><div class="ds-alerts ds-md-more">' +
+    '<a href="#medicacao-folheto?id=' + idUrl + '" class="ds-alert ds-tool" id="md-sheet"><span class="ds-alert__icon material-icons" aria-hidden="true">article</span><span class="ds-alert__body"><span class="ds-alert__title">Ver a minha ficha</span><span class="ds-alert__sub">Os dados que introduziste, numa página para consultar</span></span><span class="material-icons ds-next__chev" aria-hidden="true">chevron_right</span></a>' +
+    '<a href="#medicacao-interacoes" class="ds-alert ds-tool" id="md-interactions"><span class="ds-alert__icon material-icons" aria-hidden="true">compare_arrows</span><span class="ds-alert__body"><span class="ds-alert__title">Ver interações</span><span class="ds-alert__sub">Combinações que a app verifica no teu armário (lista limitada)</span></span><span class="material-icons ds-next__chev" aria-hidden="true">chevron_right</span></a>' +
+    '</div></section>' +
+    '</main></div>';
 }
 
 function viewMedicacaoEditar(params) {
@@ -1691,6 +1735,12 @@ function runRoute() {
 function afterRender(path, params) {
   setupFab();
   if (path === 'reciclagem-pontos') initRecyclingMap(params);
+  var mdToggle = document.getElementById('md-empty-toggle'); // Medicamentos: mostrar/esconder as categorias sem medicamentos
+  if (mdToggle) mdToggle.addEventListener('click', function () {
+    var open = mdToggle.getAttribute('aria-expanded') !== 'true';
+    mdToggle.setAttribute('aria-expanded', String(open));
+    document.getElementById('md-empty-list').hidden = !open;
+  });
   var rcMapBtn = document.getElementById('rc-point-map');
   if (rcMapBtn) rcMapBtn.addEventListener('click', function (e) {
     // "Ver no mapa": se vieste da lista, volta a ela (sem duplicar a página no histórico) com o ponto destacado.

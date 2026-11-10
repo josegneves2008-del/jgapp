@@ -509,3 +509,62 @@ Testes antigos ajustados sem perder cobertura:
 - As notificações dependem da app aberta. Não há notificações em segundo plano.
 - Importar uma cópia continua por fazer. Precisa de uma especificação própria (validação, pré-visualização, cópia da versão atual e confirmação).
 - A versão mostrada é a dos dados e das cópias (`2.0.0`). O `package.json` tem `0.1.0` só para o projeto de desenvolvimento.
+
+# Fase 5D: Medicamentos (categorias) e ficha do medicamento
+
+Mantêm-se as mesmas rotas (`#medicacao`, `#medicacao-detalhes?id=`) e os mesmos destinos (Armário com `cat=` e `filter=ativos`, editar, stock, histórico, calendário, a minha ficha, interações, lembretes). Mantêm-se `DailyMedImages.safeImageSrc` e os cálculos de `V2UI.stockSummary`, de que só mudou a apresentação (os ids `#stock-card` e `#stock-balance` ficam). Não foram alterados `v2-core.js`, `v2-store.js`, `storage.js`, os dados nem as regras de stock.
+
+## O que existia
+- **Categorias:**
+  - Botão "Adicionar", "Ver todos" e "Medicação Diária" (`filter=ativos`).
+  - As 13 categorias fixas, todas mostradas e sem contagens.
+- **Ficha:**
+  - Fotografia ou marcador e etiquetas.
+  - 4 ações (2 na v1).
+  - Horários de todos os lembretes juntos e sem datas.
+  - Grelha de campos com "-" nos vazios.
+  - Stock e as ligações para a ficha e as interações.
+
+## Problemas corrigidos
+1. Sem data de validade, a ficha dizia "Válido". Agora diz "Sem data de validade".
+2. Os campos vazios ou "---" apareciam como "-". Agora ficam escondidos.
+3. Os horários não diziam de que lembrete eram nem em que datas se aplicavam. Agora cada lembrete tem o seu cartão, com datas e "Editar lembrete".
+4. A posologia não tinha aviso. Agora diz "Informação introduzida por ti. Não é uma prescrição validada".
+5. As categorias não tinham contagens e mostravam as vazias ao mesmo nível das outras.
+
+## Páginas
+- **Medicamentos:**
+  - "Ver todos" (n.º real), "Em uso" (ativos), "Adicionar" (a mesma janela de sempre) e "Pesquisar" (`#medicacao-pesquisar`).
+  - Cartões só para as categorias com medicamentos, com ícone e contagem real. Os inativos são indicados à parte e os removidos da v2 não contam.
+  - Também aparecem as categorias guardadas que não estão na lista fixa.
+  - As categorias vazias ficam numa lista recolhida.
+  - Se houver medicamentos sem categoria, isso é indicado.
+  - Estado vazio com "Adicionar medicamento".
+- **Ficha:**
+  - Cabeçalho com fotografia proporcional (`object-fit: contain`) ou marcador neutro (`data-image-placeholder` `none` ou `invalid`), nome (h1), dosagem e estados em texto.
+  - As mesmas ações rápidas.
+  - Horários, Stock (v2: o resumo de sempre; v1: a quantidade guardada, com a regra de sempre de ≤ 10 unidades), Validade (com nota factual e o guia de reciclagem quando expirado), Identificação e Utilização (só os campos preenchidos), e Mais (Ver a minha ficha, Ver interações).
+
+## Testes
+`tests/browser/sprint4-medicamentos.e2e.js` (78 verificações) cobre:
+- contagens (inativos, removidos, categorias fora da lista, sem categoria), filtros, acessos, adicionar e estado vazio;
+- ficha:
+  - campos, fotografia válida, ausente e adulterada;
+  - validade nos 4 casos;
+  - stock v1 e v2 (configurado, baixo, por configurar);
+  - vários lembretes e nenhum lembrete;
+  - ações, regresso, nome com HTML e medicamento inexistente;
+- dados preservados e v1 sem migrar;
+- 320 px, iPhone SE, Pixel 7 e desktop nos dois temas (contraste AA, toque ≥ 44 px, fotografia sem esticar), foco, teclado e cabeçalhos.
+
+Corrigido durante os testes:
+- As categorias vazias estavam dentro de um `<details>` fechado e o Chromium continuava a dar-lhes tamanho, por isso o teste "nada tapado pela barra inferior" do Sprint 3 falhava. Passaram a um botão com `aria-expanded` e uma lista com `hidden`.
+- O teste "campos existentes mantidos" do Sprint 3 procura "Data de validade" e "Notas". A data passou a ter o rótulo "Data de validade" e, quando há outros dados de utilização mas nenhuma nota, aparece "Sem notas. Podes acrescentá-las em Editar".
+
+`sprint4.e2e.js`: as duas páginas saíram da lista de páginas antigas e passaram a ter uma verificação de que usam o design system (o número de verificações mantém-se em 80).
+
+`sprint3.e2e.js`: o contraste da ficha passou a medir `.ds-md-card dd, .ds-md-card p` em vez de `.med-detail-card …`, porque os cartões mudaram de classe. A verificação é a mesma.
+
+## Limitações
+- Os ícones das categorias são genéricos e escolhidos pela app; não representam medicamentos.
+- A pesquisa "Pesquisar" é a de sempre (lista Infomed, para adicionar). Para procurar no armário usa-se a pesquisa do Armário.

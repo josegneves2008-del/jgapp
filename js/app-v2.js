@@ -556,19 +556,22 @@ var V2UI = (function () {
   }
 
   // ---------- stock ----------
+  /** Resumo do stock na ficha (Sprint 4, fase 5D: só a apresentação mudou; mesmos cálculos e ids). */
   function stockSummary(medId) {
     var s = st(); var cfg = s.stockConfig[medId];
+    var head = '<section class="ds-card ds-md-card" id="stock-card" aria-labelledby="h-stock-card"><h2 class="med-detail-title ds-md-title" id="h-stock-card"><span class="material-icons" aria-hidden="true">inventory_2</span>Stock</h2>';
     if (!DailyMedV2.isConfigured(s, medId)) {
-      return '<section class="med-detail-card" id="stock-card"><h4 class="med-detail-title">Stock</h4><p class="text-sm">O stock ainda não está configurado: as tomas são registadas, mas nada é descontado.</p>' +
-        '<a href="#medicacao-stock?id=' + encodeURIComponent(medId) + '" class="btn-primary w-full mt-3">Configurar stock</a></section>';
+      return head + '<p class="ds-md-none">O stock ainda não está configurado: as tomas são registadas, mas nada é descontado.</p>' +
+        '<a href="#medicacao-stock?id=' + encodeURIComponent(medId) + '" class="ds-btn ds-btn--primary ds-btn--block">Configurar stock</a></section>';
     }
     var bal = DailyMedV2.stockBalance(s, medId), doses = DailyMedV2.dosesRemaining(s, medId), issues = DailyMedV2.openIssues(s, medId);
     var low = DailyMedV2.isLowStock(s, medId);
-    return '<section class="med-detail-card" id="stock-card"><h4 class="med-detail-title">Stock</h4>' +
-      '<p class="stock-balance"><span id="stock-balance">' + num(bal) + '</span> ' + esc(cfg.unit) + (bal === 1 ? '' : '(s)') + '</p>' +
-      '<p class="text-sm">' + num(cfg.amountPerDose) + ' ' + esc(cfg.unit) + ' por toma · cerca de ' + doses + ' tomas restantes</p>' +
-      (issues.length ? '<p class="stock-flag stock-flag--warn">Stock por confirmar: faz uma contagem ou confirma o saldo.</p>' : (low ? '<p class="stock-flag stock-flag--low">Stock baixo: restam cerca de ' + doses + ' tomas.</p>' : '')) +
-      '<a href="#medicacao-stock?id=' + encodeURIComponent(medId) + '" class="btn-outline w-full mt-3">Gerir stock e ver movimentos</a></section>';
+    return head +
+      '<p class="ds-md-big"><span id="stock-balance">' + num(bal) + '</span> ' + esc(cfg.unit) + (bal === 1 ? '' : '(s)') + '</p>' +
+      '<p class="ds-md-sub">' + num(cfg.amountPerDose) + ' ' + esc(cfg.unit) + ' por toma · cerca de ' + doses + ' tomas restantes</p>' +
+      (issues.length ? '<p class="ds-message ds-message--warn"><span class="material-icons" aria-hidden="true">warning</span><span>Stock por confirmar: faz uma contagem ou confirma o saldo.</span></p>'
+        : (low ? '<p class="ds-message ds-message--error"><span class="material-icons" aria-hidden="true">warning</span><span>Stock baixo: restam cerca de ' + doses + ' tomas.</span></p>' : '')) +
+      '<a href="#medicacao-stock?id=' + encodeURIComponent(medId) + '" class="ds-btn ds-btn--secondary ds-btn--block">Gerir stock e ver movimentos</a></section>';
   }
 
   function viewStock(params) {
