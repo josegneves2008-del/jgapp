@@ -445,3 +445,67 @@ Como o ambiente de testes não tem internet, o Leaflet 1.9.4 vem de `node_module
 - Não há campo de observações, porque acrescentá-lo mudaria o formato dos registos (é preciso autorização).
 - No tema escuro as imagens do mapa são só escurecidas, porque o OpenStreetMap não tem um estilo escuro próprio.
 - O Leaflet continua a vir do unpkg em todas as páginas, como antes.
+
+# Fase 5C: Definições
+
+Mantêm-se a chave `dailymed_settings` e o formato `{notifications, theme}`, sem valores nem propriedades novas. Mantêm-se a exportação (`DMStore.downloadExport`, o mesmo ficheiro), os ecrãs de atualização e recuperação e os ids usados pelos testes antigos (`#data-section`, `#data-mode`, `#data-writer`, `#data-shared-ref`, `#link-migrate`, `#link-recovery-settings`, `#tools-section`, `#link-report`, `#link-calendar`, `#setting-notifications`). Não foram alterados `v2-core.js`, `v2-store.js`, a migração, o stock nem os registos.
+
+## Inventário do que existia
+| Opção | Comportamento real |
+|---|---|
+| Dados | Modo (v1, v2 ou recuperação), separador que pode gravar, referência dos dados partilhados (v2), "Descarregar cópia" (ficheiro local com SHA-256) e ligação para atualizar ou recuperar |
+| Consultar | Relatório e Calendário (v2) |
+| Notificações | Caixa de seleção que grava `notifications`. Ligava os avisos dentro da app e as notificações do sistema |
+| Tema | Lista Claro/Escuro. Aplica-se logo e persiste. Num separador só de leitura volta atrás e avisa |
+| Importar / apagar dados | Não existem e continuam a não existir |
+
+## Problemas corrigidos
+1. "Notificações ativadas" aparecia mesmo com a permissão recusada ou sem suporte. Agora a mensagem diz o resultado real.
+2. A permissão de notificações era pedida sozinha ao abrir a app (no arranque e na verificação de alertas). Por decisão do José, essas duas chamadas foram removidas de `js/app.js` e o pedido só acontece depois de um clique nas Definições.
+3. Não havia nenhuma explicação de que as notificações só funcionam com a app aberta.
+4. A exportação tinha só um aviso rápido. Agora a página mostra o resultado (a preparar, transferência iniciada com o nome do ficheiro, ou falha) e explica o que leva o ficheiro, que é pessoal e que ainda não se pode importar.
+5. "Não foi possível guardar" distingue agora o separador só de leitura do armazenamento recusado.
+
+## Página
+- **Aparência:** botões Claro e Escuro com pré-visualização. O tema em uso tem "Em uso" escrito (não só cor). A mudança é imediata, fica guardada e funciona com as setas do teclado.
+- **Notificações e lembretes:** um interruptor (`role="switch"`) com o estado escrito, "Ligados" ou "Desligados". Cada permissão do browser tem a sua explicação:
+
+  | Permissão | O que a página mostra |
+  |---|---|
+  | Por autorizar | botão "Pedir permissão" |
+  | Concedida | estado de permitidas |
+  | Recusada | como mudar nas definições do browser |
+  | Sem suporte | que os avisos aparecem só dentro da app |
+
+  A página diz também "com a app fechada não recebes avisos".
+- **Os meus dados:** onde estão os dados, formato, este separador, aviso de risco de perda, exportação com explicação e estado, e atualização ou recuperação como antes.
+- **Consultar:** Relatório e Calendário.
+- **Privacidade e segurança:** dados locais, sem envio dos dados de saúde, localização só a pedido, ficheiro à tua guarda, um separador grava de cada vez. Não há promessas absolutas nem certificações.
+- **Sobre:** DailyMed, versão `2.0.0` (a constante `APP_VERSION`, a mesma gravada nas cópias), finalidade e "não substitui o médico, o farmacêutico nem o SNS 24". Não há contacto configurado, por isso não aparece nenhum.
+
+## Propostas não implementadas (decisão do José: não nesta fase)
+- **Tema do sistema:** exigiria o valor novo `theme: 'system'` em `dailymed_settings`. As versões antigas leriam esse valor como claro.
+- **Tamanho do texto:** exigiria a propriedade nova `textSize` e aumentaria o texto em todas as páginas, incluindo as já aprovadas. Teria de ser testado página a página por causa de cortes.
+
+## Testes
+`tests/browser/sprint4-definicoes.e2e.js` (109 verificações) cobre:
+- organização e textos;
+- tema: mudança, formato, persistência, todas as páginas e teclado;
+- notificações:
+  - nenhum pedido automático ao abrir e navegar;
+  - pedido só depois de um clique;
+  - permissão por pedir, concedida, recusada (antes e no pedido) e sem suporte;
+  - desligar e voltar a ligar;
+- exportação: ficheiro, mensagem, sem alterar dados e falha;
+- separador só de leitura, armazenamento recusado, sem Web Locks em v1 e em v2, marcador danificado e migração interrompida;
+- v1 sem migração automática e v2 sem alterar `dailymed_v2`;
+- 320 px, iPhone SE, Pixel 7 e desktop em v1 e v2, nos dois temas (contraste AA, toque ≥ 44 px), foco, labels e `role="status"`.
+
+Testes antigos ajustados sem perder cobertura:
+- `sprint3.e2e.js`: o tema passou de lista a botões de opção. A asserção mantém-se: no separador só de leitura volta atrás e avisa; no separador de escrita grava e confirma.
+- `sprint4.e2e.js`: `#definicoes` saiu da lista de páginas ainda não redesenhadas.
+
+## Limitações
+- As notificações dependem da app aberta. Não há notificações em segundo plano.
+- Importar uma cópia continua por fazer. Precisa de uma especificação própria (validação, pré-visualização, cópia da versão atual e confirmação).
+- A versão mostrada é a dos dados e das cópias (`2.0.0`). O `package.json` tem `0.1.0` só para o projeto de desenvolvimento.

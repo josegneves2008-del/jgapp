@@ -895,3 +895,83 @@ html:has(body.ds-screen.dark) { background: #121016; }
 .ds-page [hidden] { display: none !important; } /* o atributo hidden ganha aos display dos componentes */
 .dark .ds-page .ds-rc-radio, .dark .ds-page .ds-rc-check input { color-scheme: dark; }
 .ds-pagehead__row .ds-section__meta { white-space: nowrap; }
+
+/* =====================================================================
+   DEFINIÇÕES (Sprint 4, fase 5C)
+   ===================================================================== */
+.ds-set-card { display: flex; flex-direction: column; gap: var(--ds-s4); padding: var(--ds-s4); }
+.ds-set-data { display: flex; flex-direction: column; gap: var(--ds-s3); }
+/* Aparência */
+.ds-set-themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-s3); }
+.ds-set-theme { position: relative; display: flex; flex-direction: column; gap: var(--ds-s2); min-height: 44px; padding: var(--ds-s3); border-radius: var(--ds-r-inner); border: 2px solid var(--ds-border); background: var(--ds-surface); color: var(--ds-text); cursor: pointer; }
+.ds-set-theme:hover { background: var(--ds-surface-2); }
+.ds-set-theme:has(input:checked) { border-color: var(--ds-brand); background: var(--ds-brand-soft); }
+.ds-set-theme:has(input:focus-visible) { outline: 3px solid var(--ds-focus); outline-offset: 2px; }
+.ds-page .ds-set-radio { position: absolute; top: 12px; right: 12px; width: 22px; height: 22px; margin: 0; accent-color: var(--ds-brand); cursor: pointer; }
+.dark .ds-page .ds-set-radio { color-scheme: dark; }
+.ds-set-theme__swatch { display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; height: 64px; padding: 10px; border-radius: 12px; border: 1px solid; }
+.ds-set-theme__swatch span { display: block; height: 10px; border-radius: 5px; }
+.ds-set-theme__swatch span:first-child { width: 70%; }
+.ds-set-theme__swatch span:last-child { width: 45%; }
+.ds-set-theme--light .ds-set-theme__swatch { background: #f6f5fa; border-color: #e3e0ec; }
+.ds-set-theme--light .ds-set-theme__swatch span { background: #ffffff; box-shadow: 0 0 0 1px #e3e0ec; }
+.ds-set-theme--light .ds-set-theme__swatch span:last-child { background: #6b55a8; box-shadow: none; }
+.ds-set-theme--dark .ds-set-theme__swatch { background: #121016; border-color: #3a3446; }
+.ds-set-theme--dark .ds-set-theme__swatch span { background: #25212d; }
+.ds-set-theme--dark .ds-set-theme__swatch span:last-child { background: #b8a7ee; }
+.ds-set-theme__text { display: flex; flex-direction: column; gap: 2px; }
+.ds-set-theme__name { font-size: var(--ds-fs-md); font-weight: 800; }
+.ds-set-theme__sub { font-size: var(--ds-fs-sm); font-weight: 600; color: var(--ds-text-2); }
+.ds-set-theme__on { display: none; align-items: center; gap: 4px; font-size: var(--ds-fs-sm); font-weight: 800; color: var(--ds-brand-strong); }
+.ds-page .ds-set-theme__on .material-icons { font-size: 18px; }
+.ds-set-theme:has(input:checked) .ds-set-theme__on { display: inline-flex; }
+@media (max-width: 340px) { .ds-set-themes { gap: var(--ds-s2); } .ds-set-theme { padding: var(--ds-s2); } }
+/* Interruptor (checkbox com role="switch") */
+.ds-set-switch { display: flex; align-items: center; gap: var(--ds-s3); min-height: 56px; cursor: pointer; }
+.ds-set-switch__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ds-set-switch__title { font-size: var(--ds-fs-md); font-weight: 800; color: var(--ds-text); }
+.ds-set-switch__sub { font-size: var(--ds-fs-sm); font-weight: 600; color: var(--ds-text-2); }
+.ds-page .ds-set-switch__input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.ds-set-switch__track { position: relative; flex: none; width: 52px; height: 32px; border-radius: var(--ds-r-pill); background: var(--ds-surface-3); border: 2px solid var(--ds-text-3); transition: background var(--ds-dur) var(--ds-ease); }
+.ds-set-switch__track span { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--ds-text-3); transition: transform var(--ds-dur) var(--ds-ease); }
+.ds-set-switch__input:checked ~ .ds-set-switch__track { background: var(--ds-brand); border-color: var(--ds-brand); }
+.ds-set-switch__input:checked ~ .ds-set-switch__track span { transform: translateX(20px); background: var(--ds-on-brand); }
+.ds-set-switch__input:focus-visible ~ .ds-set-switch__track { outline: 3px solid var(--ds-focus); outline-offset: 2px; }
+.ds-set-switch__state { flex: none; min-width: 5.5em; font-size: var(--ds-fs-sm); font-weight: 800; color: var(--ds-text-2); }
+.ds-set-switch__input:checked ~ .ds-set-switch__state { color: var(--ds-brand-strong); }
+@media (max-width: 360px) { .ds-set-switch { flex-wrap: wrap; } .ds-set-switch__text { flex-basis: 100%; } }
+/* Permissão do browser */
+.ds-set-perm { display: flex; gap: var(--ds-s3); align-items: flex-start; padding: var(--ds-s3); border-radius: var(--ds-r-inner); background: var(--ds-surface-2); }
+.ds-page .ds-set-perm__icon { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; background: var(--ds-surface); color: var(--ds-text-2); }
+.ds-set-perm--granted .ds-set-perm__icon { background: var(--ds-ok-soft); color: var(--ds-ok-strong); }
+.ds-set-perm--denied .ds-set-perm__icon, .ds-set-perm--default .ds-set-perm__icon { background: var(--ds-warn-soft); color: var(--ds-warn); }
+.ds-set-perm__body { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--ds-s2); }
+.ds-set-perm__title { margin: 0; font-size: var(--ds-fs-md); font-weight: 800; color: var(--ds-text); }
+.ds-set-perm__text { margin: 0; font-size: var(--ds-fs-sm); font-weight: 600; line-height: 1.5; color: var(--ds-text-2); }
+.ds-set-perm .ds-help { margin: 0; font-size: var(--ds-fs-sm); color: var(--ds-text-2); }
+.ds-set-how { display: flex; gap: var(--ds-s3); align-items: flex-start; padding-top: var(--ds-s3); border-top: 1px solid var(--ds-border); }
+.ds-page .ds-set-how > .material-icons { flex: none; font-size: 22px; color: var(--ds-brand-strong); }
+.ds-set-how p { margin: 0; font-size: var(--ds-fs-sm); font-weight: 600; line-height: 1.5; color: var(--ds-text-2); }
+.ds-page .ds-set-how .ds-set-how__title { margin-bottom: 2px; font-size: var(--ds-fs-md); font-weight: 800; color: var(--ds-text); }
+/* Os meus dados */
+.ds-set-rows { margin: 0; display: flex; flex-direction: column; }
+.ds-set-row { display: flex; gap: var(--ds-s3); padding: var(--ds-s3) 0; border-bottom: 1px solid var(--ds-border); }
+.ds-set-row:first-child { padding-top: 0; }
+.ds-set-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.ds-page .ds-set-row > .material-icons { flex: none; font-size: 22px; color: var(--ds-brand-strong); margin-top: 2px; }
+.ds-set-row dt { font-size: var(--ds-fs-sm); font-weight: 700; color: var(--ds-text-2); }
+.ds-set-row dd { margin: 2px 0 0; font-size: var(--ds-fs-md); font-weight: 700; color: var(--ds-text); overflow-wrap: anywhere; }
+.ds-set-row dd.ds-set-warn { color: var(--ds-warn); }
+.ds-set-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--ds-s3); }
+.ds-set-list li { display: flex; gap: var(--ds-s3); align-items: flex-start; font-size: var(--ds-fs-md); font-weight: 600; line-height: 1.5; color: var(--ds-text); }
+.ds-page .ds-set-list li > .material-icons { flex: none; font-size: 22px; color: var(--ds-brand-strong); margin-top: 1px; }
+.ds-set-list--compact li { font-size: var(--ds-fs-sm); color: var(--ds-text-2); }
+.ds-set-list--compact li > span:last-child { min-width: 0; }
+/* Sobre */
+.ds-set-about p { margin: 0; font-size: var(--ds-fs-md); line-height: 1.5; color: var(--ds-text-2); }
+.ds-set-about__head { display: flex; align-items: center; gap: var(--ds-s3); }
+.ds-page .ds-set-about__logo { flex: none; width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; font-size: 28px; background: var(--ds-brand-soft); color: var(--ds-brand-strong); }
+.ds-page .ds-set-about .ds-set-about__name { font-size: var(--ds-fs-lg); font-weight: 800; color: var(--ds-text); }
+.ds-page .ds-set-about .ds-set-about__ver { font-size: var(--ds-fs-sm); font-weight: 700; color: var(--ds-text-3); }
+.ds-page .ds-set-about .ds-message { font-size: var(--ds-fs-sm); color: var(--ds-text); }
+@media (prefers-reduced-motion: reduce) { .ds-set-switch__track, .ds-set-switch__track span { transition: none; } }

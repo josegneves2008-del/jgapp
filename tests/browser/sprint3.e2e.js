@@ -509,10 +509,10 @@ async function main() {
     // feedback depois de guardar / separador só de leitura
     const ctx = await fresh(); const a = await v2Install(ctx);
     const b = await newPage(ctx); await b.goto(BASE + '#definicoes'); await ready(b);
-    await b.selectOption('#setting-theme', 'dark'); await b.waitForTimeout(250);
-    chk('Definições num separador só de leitura: não finge que gravou (volta atrás e avisa)', (await b.inputValue('#setting-theme')) === 'light' && /só de leitura/.test(await b.textContent('#toast-reminder')));
+    await b.click('#setting-theme-dark'); await b.waitForTimeout(250); // fase 5C: o tema passou de lista a botões de opção
+    chk('Definições num separador só de leitura: não finge que gravou (volta atrás e avisa)', (await b.isChecked('#setting-theme-light')) && /só de leitura/.test(await b.textContent('#toast-reminder')));
     await a.evaluate(() => { location.hash = '#definicoes'; }); await a.waitForTimeout(250);
-    await a.selectOption('#setting-theme', 'dark'); await a.waitForTimeout(250);
+    await a.check('#setting-theme-dark'); await a.waitForTimeout(250);
     chk('Definições no separador de escrita: grava e confirma', /Tema guardado/.test(await a.textContent('#toast-reminder')) && JSON.parse(await a.evaluate(() => localStorage.getItem('dailymed_settings'))).theme === 'dark');
     await a.evaluate(() => setSettings({ theme: 'light' }));
     chk('arranque sem aviso "não pode gravar" (gravações automáticas esperam pela escrita)', await (async () => { const c = await newPage(ctx); await c.goto(BASE + '#home'); await ready(c); await c.waitForTimeout(300); const t = await c.evaluate(() => (document.getElementById('toast-reminder') || {}).textContent || ''); return !/não pode gravar/.test(t); })());

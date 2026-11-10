@@ -778,18 +778,37 @@ var V2UI = (function () {
       .catch(function (e) { migrationUi.running = false; migrationUi.error = e.message; runRoute(); });
   }
 
+  /** Definições → "Os meus dados" (Sprint 4, fase 5C): mesmos dados e ações; ids mantidos. */
   function dataSection() {
     var s = DMStore.status();
-    var modeTxt = s.loadedStatus === 'damaged' ? 'Em recuperação (só leitura)' : (s.mode === 'v2' ? 'Versão 2 (tomas por horário e stock por movimentos)' : 'Versão 1');
+    var damaged = s.loadedStatus === 'damaged';
+    var modeTxt = damaged ? 'Em recuperação (só leitura)' : (s.mode === 'v2' ? 'Versão 2 (tomas por horário e stock por movimentos)' : 'Versão 1');
     var writer = s.blockReason ? 'Só de leitura' : 'Pode gravar';
-    return '<section class="p-4 rounded-xl border border-gray-200 space-y-2" id="data-section"><p class="font-medium text-black">Dados</p>' +
-      '<p class="text-sm" id="data-mode">' + esc(modeTxt) + '</p><p class="text-sm" id="data-writer">Este separador: ' + esc(writer) + '</p>' +
-      (s.mode === 'v2' ? (function () { var b0 = DMStore.sharedBaselineStatus();
-        return '<p class="text-sm" id="data-shared-ref" data-verified="' + (b0.exists && b0.verified ? 'true' : 'false') + '">Referência dos dados partilhados (definições, reciclagem, viagem): ' +
-          (!b0.exists ? 'ainda não criada' : b0.corrupt ? 'ilegível' : b0.verified ? 'verificada' : 'não verificada (sem cópia de segurança válida)') + '</p>'; })() : '') +
-      '<button type="button" class="btn-outline w-full" data-action="export">Descarregar cópia dos dados</button>' +
-      (s.loadedStatus === 'damaged' ? '<a href="#atualizar-dados" class="btn-primary w-full" id="link-recovery-settings">Recuperação dos dados</a>'
-        : (s.mode === 'v1' ? '<a href="#atualizar-dados" class="btn-primary w-full" id="link-migrate">Atualizar para a versão 2</a>' : '')) + '</section>';
+    var row = function (icon, k, v, id, extra) { return '<div class="ds-set-row"' + (id ? ' id="' + id + '-row"' : '') + '><span class="material-icons" aria-hidden="true">' + icon + '</span><div><dt>' + k + '</dt><dd' + (id ? ' id="' + id + '"' : '') + (extra || '') + '>' + v + '</dd></div></div>'; };
+    var shared = '';
+    if (s.mode === 'v2') {
+      var b0 = DMStore.sharedBaselineStatus();
+      shared = '<p class="ds-note" id="data-shared-ref" data-verified="' + (b0.exists && b0.verified ? 'true' : 'false') + '"><span class="material-icons" aria-hidden="true">fact_check</span><span>Referência dos dados partilhados (definições, reciclagem, viagem): ' +
+        (!b0.exists ? 'ainda não criada' : b0.corrupt ? 'ilegível' : b0.verified ? 'verificada' : 'não verificada (sem cópia de segurança válida)') + '</span></p>';
+    }
+    return '<div class="ds-set-data" id="data-section">' +
+      '<div class="ds-card ds-set-card"><dl class="ds-set-rows">' +
+      row('smartphone', 'Onde estão', 'Neste browser, neste dispositivo. Não há conta nem cópia na nuvem.', 'data-where') +
+      row(damaged ? 'build' : 'storage', 'Formato dos dados', esc(modeTxt), 'data-mode', damaged ? ' class="ds-set-warn"' : '') +
+      row(s.blockReason ? 'lock' : 'edit', 'Este separador', esc(writer), 'data-writer', s.blockReason ? ' class="ds-set-warn"' : '') +
+      '</dl>' + shared +
+      '<p class="ds-message ds-message--warn" id="data-risk"><span class="material-icons" aria-hidden="true">warning</span><span>Se limpares os dados do site, apagares o browser ou perderes o dispositivo, perdes o que não tiveres exportado.</span></p>' +
+      (damaged ? '<a href="#atualizar-dados" class="ds-btn ds-btn--primary ds-btn--block" id="link-recovery-settings"><span class="material-icons" aria-hidden="true">healing</span>Recuperação dos dados</a>'
+        : (s.mode === 'v1' ? '<a href="#atualizar-dados" class="ds-btn ds-btn--primary ds-btn--block" id="link-migrate"><span class="material-icons" aria-hidden="true">upgrade</span>Atualizar para a versão 2</a>' : '')) +
+      '</div>' +
+      '<div class="ds-card ds-set-card" id="data-export"><h3 class="ds-h3">Descarregar uma cópia</h3>' +
+      '<ul class="ds-set-list ds-set-list--compact" id="data-export-info">' +
+      '<li><span class="material-icons" aria-hidden="true">inventory_2</span><span>Leva todos os dados da DailyMed guardados neste browser: medicamentos, fotografias, lembretes, tomas, stock, definições, reciclagem e lista de viagem.</span></li>' +
+      '<li><span class="material-icons" aria-hidden="true">description</span><span>Cria um ficheiro (.json) que o browser guarda nas transferências. Nada é enviado para a internet.</span></li>' +
+      '<li><span class="material-icons" aria-hidden="true">shield</span><span>Tem dados pessoais de saúde: guarda-o num sítio seguro e não o partilhes.</span></li>' +
+      '<li><span class="material-icons" aria-hidden="true">info</span><span>Ainda não é possível importar esta cópia na DailyMed. É um registo dos teus dados, não uma garantia de recuperação.</span></li></ul>' +
+      '<button type="button" class="ds-btn ds-btn--primary ds-btn--block" data-action="export" id="btn-export"><span class="material-icons" aria-hidden="true">download</span>Descarregar cópia dos dados</button>' +
+      '<p class="ds-message" id="set-export-status" role="status" hidden></p></div></div>';
   }
 
   // ---------- ações ----------
@@ -813,8 +832,19 @@ var V2UI = (function () {
     if (a === 'handover') { DMStore.requestHandover(); showToast('A pedir ao outro separador para libertar a escrita…', 'sync'); return; }
     if (a === 'dismiss') { DMStore.dismissNotice(el.dataset.notice); refreshBanners(); return; }
     if (a === 'export') {
-      DMStore.downloadExport().then(function (r) { showToast('Cópia gerada e transferência iniciada (' + r.fileName + '). Confirma no teu dispositivo que o ficheiro ficou guardado.', 'download'); })
-        .catch(function () { showToast('Não foi possível gerar a cópia.', 'error'); });
+      var exSt = el.id === 'btn-export' ? document.getElementById('set-export-status') : null; // Definições: resultado também na página
+      var exMsg = function (kind, icon, text) { if (!exSt) return; exSt.className = 'ds-message' + (kind ? ' ds-message--' + kind : ''); exSt.innerHTML = '<span class="material-icons" aria-hidden="true">' + icon + '</span><span>' + esc(text) + '</span>'; exSt.hidden = false; };
+      el.disabled = true; el.setAttribute('aria-busy', 'true');
+      exMsg('', 'hourglass_top', 'A preparar a cópia…');
+      DMStore.downloadExport().then(function (r) {
+        el.disabled = false; el.removeAttribute('aria-busy');
+        exMsg('ok', 'check_circle', 'Cópia gerada e transferência iniciada: ' + r.fileName + '. Confirma no teu dispositivo que o ficheiro ficou guardado.');
+        showToast('Cópia gerada e transferência iniciada (' + r.fileName + '). Confirma no teu dispositivo que o ficheiro ficou guardado.', 'download');
+      }).catch(function () {
+        el.disabled = false; el.removeAttribute('aria-busy');
+        exMsg('error', 'error', 'Não foi possível gerar a cópia. Nada foi alterado. Tenta de novo.');
+        showToast('Não foi possível gerar a cópia.', 'error');
+      });
       return;
     }
     if (a === 'migrate') { runMigrationFromUi(); return; }

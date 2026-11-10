@@ -361,9 +361,7 @@ function checkMedicationAlerts() {
   if (!settings.notifications) return;
   // Só o separador que pode gravar avisa (o estado "já avisado" tem de ficar gravado; evita avisos repetidos noutros separadores).
   if (typeof DMStore !== 'undefined' && !DMStore.canWrite()) return;
-  if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-    try { Notification.requestPermission(); } catch (e) {}
-  }
+  // A permissão do sistema só é pedida nas Definições, depois de um clique (Sprint 4, fase 5C).
   var meds = getMedications();
   if (!meds.length) return;
 
@@ -1552,14 +1550,89 @@ function viewDicasArtigo(params) {
     '</main></div>';
 }
 
+/* ---------- Definições (Sprint 4, fase 5C) ----------
+   As mesmas preferências de sempre (dailymed_settings: notifications, theme), sem valores nem chaves novas.
+   Os estados mostrados são os reais: permissão do browser, separador que pode gravar, resultado da exportação. */
+/** Estado da permissão de notificações do sistema: 'unsupported' | 'default' | 'granted' | 'denied'. */
+function notifPermission() {
+  if (typeof Notification === 'undefined' || typeof Notification.requestPermission !== 'function') return 'unsupported';
+  var p = Notification.permission;
+  return p === 'granted' || p === 'denied' ? p : 'default';
+}
+function settingsNotifPermHtml(on) {
+  var perm = notifPermission();
+  var info = {
+    unsupported: { icon: 'notifications_off', title: 'Este browser não mostra notificações do sistema', text: 'Os avisos aparecem só dentro da DailyMed, enquanto a tens aberta.' },
+    'default': { icon: 'notification_add', title: 'Notificações do sistema por autorizar', text: 'Para os avisos aparecerem também fora da página (no ecrã do dispositivo), o browser tem de te pedir autorização.' },
+    granted: { icon: 'notifications_active', title: 'Notificações do sistema permitidas', text: 'O browser deixa a DailyMed mostrar avisos no ecrã do dispositivo.' },
+    denied: { icon: 'notifications_off', title: 'Notificações do sistema bloqueadas no browser', text: 'Para as permitir, abre as definições do site no browser (normalmente no ícone ao lado do endereço), muda Notificações para "Permitir" e volta a esta página.' },
+  }[perm];
+  return '<div class="ds-set-perm ds-set-perm--' + perm + '" id="set-notif-perm" data-perm="' + perm + '">' +
+    '<span class="ds-set-perm__icon material-icons" aria-hidden="true">' + info.icon + '</span>' +
+    '<div class="ds-set-perm__body"><p class="ds-set-perm__title" id="set-notif-perm-title">' + info.title + '</p><p class="ds-set-perm__text">' + info.text + '</p>' +
+    (perm === 'default' ? '<button type="button" class="ds-btn ds-btn--secondary" id="set-notif-ask"' + (on ? '' : ' disabled aria-describedby="set-notif-ask-help"') + '><span class="material-icons" aria-hidden="true">notification_add</span>Pedir permissão</button>' +
+      (on ? '' : '<p class="ds-help" id="set-notif-ask-help">Liga primeiro os avisos.</p>') : '') +
+    '</div></div>';
+}
 function viewDefinicoes() {
   const s = getSettings();
-  return pageHeader('Definições', '#home') +
-    '<main class="app-main space-y-4 bg-white">' + V2UI.dataSection() +
-    '<section class="p-4 rounded-xl border border-gray-200 space-y-2" id="tools-section"><p class="font-medium text-black">Consultar</p>' +
-    '<a href="#relatorio" class="btn-outline w-full" id="link-report">Relatório de Medicação</a>' +
-    (V2UI.isV2() ? '<a href="#calendario" class="btn-outline w-full" id="link-calendar">Calendário de tomas</a>' : '') + '</section>' +
-    '<div class="flex items-center justify-between p-4 rounded-xl border border-gray-200"><label for="setting-notifications" class="font-medium text-black">Notificações</label><input type="checkbox" id="setting-notifications" ' + (s.notifications ? 'checked' : '') + ' class="rounded" /></div><div class="flex items-center justify-between p-4 rounded-xl border border-gray-200"><label for="setting-theme" class="font-medium text-black">Tema</label><select id="setting-theme" class="px-3 py-2 rounded-lg border border-gray-200"><option value="light"' + (s.theme === 'light' ? ' selected' : '') + '>Claro</option><option value="dark"' + (s.theme === 'dark' ? ' selected' : '') + '>Escuro</option></select></div></main>';
+  const theme = s.theme === 'dark' ? 'dark' : 'light';
+  const readOnly = typeof DMStore !== 'undefined' && !DMStore.canWrite();
+  const themeOpt = function (v, label, sub) {
+    return '<label class="ds-set-theme ds-set-theme--' + v + '" for="setting-theme-' + v + '"><input type="radio" name="theme" value="' + v + '" id="setting-theme-' + v + '" class="ds-set-radio"' + (theme === v ? ' checked' : '') + ' />' +
+      '<span class="ds-set-theme__swatch" aria-hidden="true"><span></span><span></span></span>' +
+      '<span class="ds-set-theme__text"><span class="ds-set-theme__name">' + label + '</span><span class="ds-set-theme__sub">' + sub + '</span></span>' +
+      '<span class="ds-set-theme__on"><span class="material-icons" aria-hidden="true">check_circle</span>Em uso</span></label>';
+  };
+  const priv = function (icon, text) { return '<li><span class="material-icons" aria-hidden="true">' + icon + '</span><span>' + text + '</span></li>'; };
+  const version = typeof DMStore !== 'undefined' && DMStore.APP_VERSION ? DMStore.APP_VERSION : null;
+  return '<div class="ds-page ds-set-page">' +
+    '<header class="ds-topbar"><button type="button" class="back-btn ds-iconbtn" data-back="#home" aria-label="Voltar"><span class="material-icons" aria-hidden="true">arrow_back</span></button>' +
+    '<img src="logo.png" alt="DailyMed" class="ds-topbar__logo" /><span class="ds-topbar__spacer" aria-hidden="true"></span></header>' +
+    '<main class="ds-main">' +
+    '<div class="ds-pagehead"><h1 class="ds-greeting">Definições</h1><p class="ds-subtitle">As tuas preferências e os teus dados. Tudo fica guardado neste dispositivo.</p></div>' +
+    (readOnly ? '<p class="ds-message ds-message--warn" id="set-readonly"><span class="material-icons" aria-hidden="true">lock</span><span>Este separador está só de leitura: podes consultar e exportar, mas as alterações não são guardadas aqui. Vê o aviso no topo.</span></p>' : '') +
+    // A. Aparência
+    '<section class="ds-section" aria-labelledby="h-set-theme"><h2 class="ds-h2" id="h-set-theme">Aparência</h2>' +
+    '<div class="ds-card ds-set-card"><div class="ds-set-themes" role="radiogroup" aria-labelledby="h-set-theme" id="setting-theme">' +
+    themeOpt('light', 'Claro', 'Fundo claro, ideal de dia') + themeOpt('dark', 'Escuro', 'Fundo grafite, mais suave à noite') + '</div>' +
+    '<p class="ds-note">Muda logo e fica guardado neste browser.</p>' +
+    '<p class="ds-message" id="set-theme-status" role="status" hidden></p></div></section>' +
+    // B. Notificações
+    '<section class="ds-section" aria-labelledby="h-set-notif"><h2 class="ds-h2" id="h-set-notif">Notificações e lembretes</h2>' +
+    '<div class="ds-card ds-set-card">' +
+    '<label class="ds-set-switch" for="setting-notifications"><span class="ds-set-switch__text"><span class="ds-set-switch__title">Avisos de lembretes e alertas</span>' +
+    '<span class="ds-set-switch__sub" id="set-notif-sub">À hora das tomas e quando o stock ou a validade precisam de atenção.</span></span>' +
+    '<input type="checkbox" role="switch" id="setting-notifications" class="ds-set-switch__input" aria-describedby="set-notif-sub"' + (s.notifications ? ' checked' : '') + ' />' +
+    '<span class="ds-set-switch__track" aria-hidden="true"><span></span></span><span class="ds-set-switch__state" id="set-notif-state" aria-hidden="true">' + (s.notifications ? 'Ligados' : 'Desligados') + '</span></label>' +
+    settingsNotifPermHtml(!!s.notifications) +
+    '<p class="ds-message" id="set-notif-status" role="status" hidden></p>' +
+    '<div class="ds-set-how" id="set-notif-how"><span class="material-icons" aria-hidden="true">info</span><div><p class="ds-set-how__title">Como funcionam</p>' +
+    '<p>A DailyMed verifica os horários enquanto está aberta (num separador ou no ecrã). Com a app fechada não recebes avisos, por isso não a uses como único alarme para tomas importantes.</p></div></div>' +
+    '</div></section>' +
+    // C. Os meus dados
+    '<section class="ds-section" aria-labelledby="h-set-data"><h2 class="ds-h2" id="h-set-data">Os meus dados</h2>' + V2UI.dataSection() + '</section>' +
+    // Consultar (como antes)
+    '<section class="ds-section" id="tools-section" aria-labelledby="h-set-tools"><h2 class="ds-h2" id="h-set-tools">Consultar</h2><div class="ds-alerts">' +
+    '<a href="#relatorio" class="ds-alert ds-tool" id="link-report"><span class="ds-alert__icon material-icons" aria-hidden="true">description</span><span class="ds-alert__body"><span class="ds-alert__title">Relatório de Medicação</span><span class="ds-alert__sub">Para consultar, imprimir ou guardar em PDF</span></span><span class="material-icons ds-next__chev" aria-hidden="true">chevron_right</span></a>' +
+    (V2UI.isV2() ? '<a href="#calendario" class="ds-alert ds-tool" id="link-calendar"><span class="ds-alert__icon material-icons" aria-hidden="true">calendar_month</span><span class="ds-alert__body"><span class="ds-alert__title">Calendário de tomas</span><span class="ds-alert__sub">O que foi registado em cada dia</span></span><span class="material-icons ds-next__chev" aria-hidden="true">chevron_right</span></a>' : '') +
+    '</div></section>' +
+    // D. Privacidade
+    '<section class="ds-section" aria-labelledby="h-set-priv"><h2 class="ds-h2" id="h-set-priv">Privacidade e segurança</h2>' +
+    '<div class="ds-card ds-set-card"><ul class="ds-set-list" id="set-privacy">' +
+    priv('smartphone', 'Os teus dados de medicação ficam guardados localmente, neste browser. A DailyMed não tem contas nem guarda os teus dados num servidor.') +
+    priv('cloud_off', 'A app não envia os teus dados de saúde para outros serviços. Carrega de fora apenas recursos como o tipo de letra, os estilos e as imagens do mapa, sem dados teus.') +
+    priv('location_on', 'A localização só é pedida quando tocas em "Usar a minha localização" na Reciclagem, e não é guardada.') +
+    priv('download', 'A cópia exportada é um ficheiro que passa a estar à tua guarda: protege-o como qualquer documento de saúde.') +
+    priv('tab', 'Se abrires a DailyMed em vários separadores, só um grava de cada vez, para evitar gravações em conflito.') +
+    '</ul></div></section>' +
+    // E. Sobre
+    '<section class="ds-section" aria-labelledby="h-set-about"><h2 class="ds-h2" id="h-set-about">Sobre a DailyMed</h2>' +
+    '<div class="ds-card ds-set-card ds-set-about" id="set-about"><div class="ds-set-about__head"><span class="ds-set-about__logo material-icons" aria-hidden="true">medication</span><div><p class="ds-set-about__name">DailyMed</p>' +
+    (version ? '<p class="ds-set-about__ver" id="set-version">Versão ' + escapeHtml(version) + '</p>' : '') + '</div></div>' +
+    '<p>Ajuda-te a organizar a tua medicação: armário, lembretes, registo das tomas, relatório e reciclagem.</p>' +
+    '<p class="ds-message ds-article__note" id="set-disclaimer"><span class="material-icons" aria-hidden="true">health_and_safety</span><span>A DailyMed é uma ferramenta de organização pessoal. Não substitui o médico, o farmacêutico nem o SNS 24.</span></p></div></section>' +
+    '</main></div>';
 }
 
 const ROUTES = {
@@ -2146,34 +2219,83 @@ function afterRender(path, params) {
     });
   }
 
+  // Definições (Sprint 4, fase 5C): cada mensagem diz o que aconteceu de facto.
+  var setInline = function (id, kind, text) {
+    var el = document.getElementById(id); if (!el) return;
+    el.className = 'ds-message' + (kind ? ' ds-message--' + kind : '');
+    el.innerHTML = '<span class="material-icons" aria-hidden="true">' + ({ ok: 'check_circle', warn: 'warning', error: 'error' }[kind] || 'info') + '</span><span>' + escapeHtml(text) + '</span>';
+    el.hidden = false;
+  };
+  var settingsSaveError = function () {
+    return (typeof DMStore !== 'undefined' && !DMStore.canWrite())
+      ? 'Não foi possível guardar: este separador está só de leitura. Nada foi alterado.'
+      : 'Não foi possível guardar: o armazenamento do browser recusou a gravação. Nada foi alterado.';
+  };
   var notifCheck = document.getElementById('setting-notifications');
   if (notifCheck) {
+    var refreshPerm = function () {
+      var box = document.getElementById('set-notif-perm');
+      if (box) box.outerHTML = settingsNotifPermHtml(notifCheck.checked);
+      var ask = document.getElementById('set-notif-ask');
+      if (ask) ask.addEventListener('click', function () { askPermission(); });
+    };
+    var permResultText = function (perm) {
+      return perm === 'granted' ? 'Avisos ligados. As notificações do sistema estão permitidas.'
+        : perm === 'denied' ? 'Avisos ligados só dentro da app: o browser bloqueou as notificações do sistema.'
+        : perm === 'unsupported' ? 'Avisos ligados só dentro da app: este browser não mostra notificações do sistema.'
+        : 'Avisos ligados. As notificações do sistema ainda não foram autorizadas.';
+    };
+    /** Pede a permissão do sistema; só é chamado a partir de um clique. */
+    var askPermission = function () {
+      if (notifPermission() !== 'default') { refreshPerm(); return; }
+      var done = false;
+      var after = function () {
+        if (done) return; done = true;
+        refreshPerm();
+        var perm = notifPermission();
+        setInline('set-notif-status', perm === 'granted' ? 'ok' : 'warn', permResultText(perm));
+        scheduleReminderNotifications();
+      };
+      try { var r = Notification.requestPermission(after); if (r && typeof r.then === 'function') r.then(after, after); } catch (e) { after(); }
+    };
+    refreshPerm();
     notifCheck.addEventListener('change', function () {
-      if (!setSettings({ notifications: notifCheck.checked })) {
-        notifCheck.checked = !notifCheck.checked;
-        showToast('Não foi possível guardar a definição (este separador está só de leitura).', 'error');
+      var on = notifCheck.checked;
+      if (!setSettings({ notifications: on })) {
+        notifCheck.checked = !on;
+        var msg = settingsSaveError();
+        setInline('set-notif-status', 'error', msg);
+        showToast(msg.indexOf('só de leitura') !== -1 ? 'Não foi possível guardar a definição (este separador está só de leitura).' : msg, 'error');
         return;
       }
-      showToast(notifCheck.checked ? 'Notificações ativadas' : 'Notificações desativadas', 'check_circle');
-      if (notifCheck.checked && typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission();
+      document.getElementById('set-notif-state').textContent = on ? 'Ligados' : 'Desligados';
+      refreshPerm();
+      if (!on) { setInline('set-notif-status', 'ok', 'Avisos desligados. Podes voltar a ligá-los aqui.'); showToast('Avisos desligados', 'check_circle'); }
+      else if (notifPermission() === 'default') { setInline('set-notif-status', 'ok', 'Avisos ligados.'); askPermission(); }
+      else { var perm = notifPermission(); setInline('set-notif-status', perm === 'granted' ? 'ok' : 'warn', permResultText(perm)); showToast('Avisos ligados', 'check_circle'); }
       scheduleReminderNotifications();
       checkDueRemindersNow();
       scheduleMedicationAlertChecks();
       checkMedicationAlerts();
     });
   }
-  var themeSelect = document.getElementById('setting-theme');
-  if (themeSelect) {
-    themeSelect.addEventListener('change', function () {
-      if (!setSettings({ theme: themeSelect.value })) {
-        themeSelect.value = themeSelect.value === 'dark' ? 'light' : 'dark';
-        showToast('Não foi possível guardar a definição (este separador está só de leitura).', 'error');
+  document.querySelectorAll('input[name="theme"].ds-set-radio').forEach(function (radio) {
+    radio.addEventListener('change', function () {
+      if (!radio.checked) return;
+      var value = radio.value;
+      var previous = value === 'dark' ? 'light' : 'dark';
+      if (!setSettings({ theme: value })) {
+        var prevEl = document.getElementById('setting-theme-' + previous); if (prevEl) prevEl.checked = true;
+        var msg = settingsSaveError();
+        setInline('set-theme-status', 'error', msg);
+        showToast(msg.indexOf('só de leitura') !== -1 ? 'Não foi possível guardar a definição (este separador está só de leitura).' : msg, 'error');
         return;
       }
-      document.getElementById('body-theme').classList.toggle('dark', themeSelect.value === 'dark');
+      document.getElementById('body-theme').classList.toggle('dark', value === 'dark');
+      setInline('set-theme-status', 'ok', value === 'dark' ? 'Tema escuro em uso.' : 'Tema claro em uso.');
       showToast('Tema guardado', 'check_circle');
     });
-  }
+  });
 }
 
 /**
@@ -2626,7 +2748,7 @@ function init() {
   if (changed && DMStore.canWrite()) setMedications(meds);
   var s = getSettings();
   document.getElementById('body-theme').classList.toggle('dark', s.theme === 'dark');
-  if (s.notifications && typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission();
+  // Sem pedido automático da permissão de notificações ao abrir: só nas Definições, depois de um clique (Sprint 4, fase 5C).
   maybeShowOnboarding();
   window.addEventListener('hashchange', runRoute);
   document.body.addEventListener('click', function (e) {
