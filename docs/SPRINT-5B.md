@@ -58,3 +58,42 @@ indisponível" bloqueando o Leaflet local em vez do unpkg.
 
 **Comparação visual:** 112 capturas (todas as rotas, claro/escuro, v1/v2, 390 px e 1280 px) iguais píxel a píxel
 às do commit `2854b38` com o Tailwind 3.4.17 e as mesmas letras.
+
+## Fase 2 — Fiabilidade das notificações (P1-2, P1-3, P2-1)
+
+**Problemas:** em v1 o mesmo aviso de toma aparecia várias vezes em poucos minutos (3 vezes em 6 minutos na
+auditoria), e um separador só de leitura repetia-o a cada minuto porque não conseguia gravar `lastNotifiedTimes`.
+Em v2 a memória dos avisos era só uma variável: recarregar a página ou abrir outro separador voltava a avisar.
+Em v1 um lembrete das 08:00 aparecia pela primeira vez às 11:30, como se fosse atual.
+
+**Mecanismo** (`js/notify-guard.js`, usado por `js/app.js`; nenhum ficheiro protegido foi alterado):
+
+1. **Só o separador escritor avisa.** É o mesmo separador que o `DMStore` já elege com Web Locks para gravar.
+   Separadores só de leitura nunca avisam. Quando um separador passa a escritor (por exemplo, o outro fechou),
+   verifica os avisos pendentes nesse momento. Sem Web Locks não há coordenação possível e o separador avisa (como antes).
+2. **Um aviso por horário de toma.** Cada horário tem uma chave (`v1|lembrete|data|hora` ou `v2|slotKey`). A chave é
+   registada **antes** de avisar:
+   - em `sessionStorage` (`dailymed_notify_session`): só deste separador, sobrevive a recarregar a página, desaparece
+     ao fechá-lo; não é dado da app e não vai para o localStorage nem para as exportações;
+   - e anunciada por `BroadcastChannel('dailymed-notify')` aos outros separadores abertos, que a registam também
+     (assim, se o escritor fechar, o separador que fica não repete o aviso).
+   Em v1 continua a contar também o campo `lastNotifiedTimes` que já existia (gravado só se o separador puder gravar).
+3. **Só até 30 minutos depois da hora prevista** (o limite que o v2 já usava; agora também em v1 e nos temporizadores).
+   Depois disso não há aviso, mas a toma continua visível e pode ser registada normalmente.
+4. **Adiar 15 min (v2):** o fim do adiamento ("lembrar às …") dá um aviso, uma vez por adiamento, também com o
+   limite de 30 minutos. Antes este aviso nunca chegava a aparecer. Só lê os adiamentos já gravados.
+5. **Toma já registada:** quando o temporizador dispara, confirma o estado atual; se a toma já foi registada, não avisa.
+
+Os avisos **não escrevem** nada em v2 e, em v1, só atualizam `lastNotifiedTimes` (campo existente, mesmo formato).
+Tomas, histórico, stock, medicamentos e migração não são tocados.
+
+**Fora desta fase:** os alertas diários de validade e stock ("Alertas DailyMed") têm o seu próprio controlo de uma
+vez por dia e não foram alterados. Limitação conhecida: se o utilizador fechar **todos** os separadores e abrir a app
+de novo dentro dos 30 minutos, a memória da sessão é nova e em v2 o aviso desse horário pode aparecer mais uma vez
+(em v1 o `lastNotifiedTimes` evita-o). Resolver isto exige guardar a marca no localStorage, ou seja, uma chave
+persistente nova, que precisa de autorização.
+
+**Testes:** `tests/sprint5b-notify.test.js` (12, lógica pura) e `tests/browser/sprint5b-notificacoes.e2e.js`
+(61 verificações, v1 e v2 em separado: antes da hora, depois da hora, recarregar, dois e três separadores, só de
+leitura, verificações repetidas no mesmo minuto, atrasos dentro e fora dos 30 minutos, adiar, toma registada antes da
+hora, avisos desligados, tomas e histórico intactos).

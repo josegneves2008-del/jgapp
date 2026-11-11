@@ -420,7 +420,22 @@ function scheduleMedicationAlertChecks() {
   medicationAlertTimer = setInterval(checkMedicationAlerts, 60 * 60 * 1000);
 }
 
-var v2NotifiedSlots = {};
+// Avisos de toma (Sprint 5B, fase 2): todas as decisões passam por DMNotify (js/notify-guard.js):
+// só o separador escritor avisa, uma vez por horário (memória da sessão + aviso aos outros separadores),
+// e só até 30 minutos depois da hora prevista. Os avisos não alteram tomas nem histórico.
+function showDoseNotification(msg) {
+  showToast(msg);
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try { new Notification('Lembrete DailyMed', { body: msg }); } catch (e) {}
+  }
+}
+
+function currentSlotV2(slotKey) {
+  var list = V2UI.todaySlots();
+  for (var i = 0; i < list.length; i++) if (list[i].slotKey === slotKey) return list[i];
+  return null;
+}
+
 function scheduleReminderNotificationsV2() {
   clearReminderTimers();
   var now = Date.now();
@@ -428,60 +443,67 @@ function scheduleReminderNotificationsV2() {
     if (slot.record || slot.status === 'inexistente' || !slot.instant) return;
     var fireAt = slot.snoozedUntil ? Date.parse(slot.snoozedUntil) : slot.instant;
     if (fireAt <= now) return;
-    reminderTimers.push(setTimeout(function () { notifySlotV2(slot); }, fireAt - now));
+    reminderTimers.push(setTimeout(function () {
+      var cur = currentSlotV2(slot.slotKey);
+      if (!cur || cur.record) return; // já registada (ou removida) entretanto: não avisar
+      notifySlotV2(slot);
+    }, fireAt - now));
   });
   scheduleDailyReminderReschedule();
   checkDueRemindersNow();
 }
 function notifySlotV2(slot) {
-  if (!getSettings().notifications || v2NotifiedSlots[slot.slotKey]) return;
-  v2NotifiedSlots[slot.slotKey] = true;
+  var due = slot.snoozedUntil ? Date.parse(slot.snoozedUntil) : slot.instant;
   var msg = 'Hora de tomar ' + (slot.medicationName || 'o teu medicamento') + ' (' + slot.time + ').';
-  showToast(msg);
-  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-    try { new Notification('Lembrete DailyMed', { body: msg }); } catch (e) {}
-  }
+  return DMNotify.attempt({ key: DMNotify.v2Key(slot.slotKey, slot.snoozedUntil), dueMs: due, enabled: getSettings().notifications }, function () {
+    showDoseNotification(msg);
+  });
+}
+
+function reminderDueMsV1(t) {
+  var parts = String(t).split(':');
+  var at = new Date();
+  at.setHours(parseInt(parts[0] || '0', 10), parseInt(parts[1] || '0', 10), 0, 0);
+  return at.getTime();
+}
+/** v1: um aviso por horário; regista lastNotifiedTimes (campo que já existia) só se este separador puder gravar. */
+function notifyReminderV1(r, t, today) {
+  var notifiedTimes = (r.lastNotifiedDate === today && Array.isArray(r.lastNotifiedTimes)) ? r.lastNotifiedTimes : [];
+  var med = getMedicationById(r.medicationId);
+  var msg = 'Hora de tomar ' + (med ? med.name : 'o teu medicamento') + '.';
+  return DMNotify.attempt({ key: DMNotify.v1Key(r.id, today, t), dueMs: reminderDueMsV1(t), enabled: getSettings().notifications, alreadyNotified: notifiedTimes.indexOf(t) !== -1 }, function () {
+    showDoseNotification(msg);
+    if (!DMStore.canWrite()) return;
+    var latest = getReminderById(r.id);
+    if (!latest) return;
+    if (latest.lastNotifiedDate !== today) latest.lastNotifiedTimes = [];
+    latest.lastNotifiedDate = today;
+    latest.lastNotifiedTimes = Array.isArray(latest.lastNotifiedTimes) ? latest.lastNotifiedTimes.slice() : [];
+    if (latest.lastNotifiedTimes.indexOf(t) === -1) latest.lastNotifiedTimes.push(t);
+    saveReminder(latest);
+  });
+}
+function activeTimesV1(r, today) {
+  var startOk = !r.startDate || today >= r.startDate;
+  var endOk = !r.endDate || today <= r.endDate;
+  if (!startOk || !endOk) return [];
+  return Array.isArray(r.times) && r.times.length ? r.times : (r.time ? [r.time] : []);
 }
 
 function scheduleReminderNotifications() {
   if (typeof V2UI !== 'undefined' && V2UI.isV2()) return scheduleReminderNotificationsV2();
   clearReminderTimers();
-  var settings = getSettings();
   var today = todayStr();
-  var now = new Date();
-  var reminders = getReminders().filter(function (r) { return r.isActive; });
-  reminders.forEach(function (r) {
-    var startOk = !r.startDate || today >= r.startDate;
-    var endOk = !r.endDate || today <= r.endDate;
-    if (!startOk || !endOk) return;
-    var times = Array.isArray(r.times) && r.times.length ? r.times : (r.time ? [r.time] : []);
-    var notifiedTimes = (r.lastNotifiedDate === today && Array.isArray(r.lastNotifiedTimes)) ? r.lastNotifiedTimes : [];
-    times.forEach(function (t) {
+  var now = Date.now();
+  getReminders().filter(function (r) { return r.isActive; }).forEach(function (r) {
+    activeTimesV1(r, today).forEach(function (t) {
       if (!t) return;
-      if (notifiedTimes.indexOf(t) !== -1) return;
-      var parts = t.split(':');
-      var hh = parseInt(parts[0] || '0', 10);
-      var mm = parseInt(parts[1] || '0', 10);
-      var fireAt = new Date();
-      fireAt.setHours(hh, mm, 0, 0);
-      if (fireAt <= now) return;
-      var delay = fireAt.getTime() - now.getTime();
-      var timer = setTimeout(function () {
-        if (!getSettings().notifications) return;
-        var med = getMedicationById(r.medicationId);
-        var msg = 'Hora de tomar ' + (med ? med.name : 'o teu medicamento') + '.';
-        showToast(msg);
-        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-          try { new Notification('Lembrete DailyMed', { body: msg }); } catch (e) {}
-        }
+      var delay = reminderDueMsV1(t) - now;
+      if (delay <= 0) return;
+      reminderTimers.push(setTimeout(function () {
         var latest = getReminderById(r.id);
-        if (!latest) return;
-        latest.lastNotifiedDate = today;
-        latest.lastNotifiedTimes = Array.isArray(latest.lastNotifiedTimes) ? latest.lastNotifiedTimes.slice() : [];
-        if (latest.lastNotifiedTimes.indexOf(t) === -1) latest.lastNotifiedTimes.push(t);
-        saveReminder(latest);
-      }, delay);
-      reminderTimers.push(timer);
+        if (latest && latest.isActive) notifyReminderV1(latest, t, today);
+      }, delay));
     });
   });
   scheduleDailyReminderReschedule();
@@ -499,50 +521,32 @@ function scheduleDailyReminderReschedule() {
   }, delay);
 }
 
+/** Verificação periódica (ao abrir, a cada minuto e quando o separador passa a escritor). */
 function checkDueRemindersNow() {
-  var settings = getSettings();
-  if (!settings.notifications) return;
+  if (!getSettings().notifications) return;
   if (typeof V2UI !== 'undefined' && V2UI.isV2()) {
+    var slots = V2UI.todaySlots();
+    slots.forEach(function (slot) {
+      if (slot.status === 'por_registar') notifySlotV2(slot); // o limite de 30 min está no DMNotify
+    });
+    // fim de um adiamento ("lembrar às …"): um aviso por adiamento, só lendo os adiamentos já gravados
+    var st2 = DMStore.getV2();
     var nowMs = Date.now();
-    V2UI.todaySlots().forEach(function (slot) {
-      if (slot.status === 'por_registar' && nowMs - slot.instant <= 30 * 60 * 1000) notifySlotV2(slot); // só avisa até 30 min depois
+    ((st2 && st2.snoozes) || []).forEach(function (sn) {
+      var until = Date.parse(sn.until);
+      if (!(until <= nowMs)) return;
+      for (var i = 0; i < slots.length; i++) {
+        if (slots[i].slotKey === sn.slotKey && slots[i].status === 'por_registar') { notifySlotV2(Object.assign({}, slots[i], { snoozedUntil: sn.until })); break; }
+      }
     });
     return;
   }
   var today = todayStr();
-  var now = new Date();
-  var reminders = getReminders().filter(function (r) { return r.isActive; });
-  reminders.forEach(function (r) {
-    var startOk = !r.startDate || today >= r.startDate;
-    var endOk = !r.endDate || today <= r.endDate;
-    if (!startOk || !endOk) return;
-    var times = Array.isArray(r.times) && r.times.length ? r.times : (r.time ? [r.time] : []);
-    if (!times.length) return;
-    var notifiedTimes = (r.lastNotifiedDate === today && Array.isArray(r.lastNotifiedTimes)) ? r.lastNotifiedTimes : [];
-    var dueTimes = [];
-    times.forEach(function (t) {
-      if (!t) return;
-      if (notifiedTimes.indexOf(t) !== -1) return;
-      var parts = t.split(':');
-      var hh = parseInt(parts[0] || '0', 10);
-      var mm = parseInt(parts[1] || '0', 10);
-      var fireAt = new Date();
-      fireAt.setHours(hh, mm, 0, 0);
-      if (fireAt <= now) dueTimes.push(t);
+  var now = Date.now();
+  getReminders().filter(function (r) { return r.isActive; }).forEach(function (r) {
+    activeTimesV1(r, today).forEach(function (t) {
+      if (t && reminderDueMsV1(t) <= now) notifyReminderV1(r, t, today);
     });
-    if (!dueTimes.length) return;
-    var med = getMedicationById(r.medicationId);
-    var msg = 'Hora de tomar ' + (med ? med.name : 'o teu medicamento') + '.';
-    showToast(msg);
-    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      try { new Notification('Lembrete DailyMed', { body: msg }); } catch (e) {}
-    }
-    r.lastNotifiedDate = today;
-    r.lastNotifiedTimes = Array.isArray(r.lastNotifiedTimes) ? r.lastNotifiedTimes.slice() : [];
-    dueTimes.forEach(function (t) {
-      if (r.lastNotifiedTimes.indexOf(t) === -1) r.lastNotifiedTimes.push(t);
-    });
-    saveReminder(r);
   });
 }
 
@@ -2784,6 +2788,7 @@ function init() {
   DMStore.onChange(function (kind, detail) {
     V2UI.onStoreEvent(kind, detail);
     if (kind === 'writer' && DMStore.canWrite()) checkMedicationAlerts(); // verificação que ficou à espera da escrita
+    if (kind === 'writer' && detail === true) checkDueRemindersNow(); // só o separador escritor avisa (DMNotify)
   });
   loadInfomed().catch(function () {});
   seedMedicationsIfEmpty();

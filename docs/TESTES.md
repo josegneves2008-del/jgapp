@@ -37,6 +37,7 @@ python -m playwright install chromium
 | `npm run test:browser` | testes no browser da Sprint 2 e da Sprint 3 (Playwright, Chromium real, localStorage, sessionStorage, histórico e Web Locks reais) |
 | `npm run test:browser:sprint2` / `npm run test:browser:sprint3` | só uma das suites de browser |
 | `npm run test:browser:sprint5b-seguranca` | Sprint 5B: dependências locais, CSP, zero pedidos externos, sem internet, mapa |
+| `npm run test:browser:sprint5b-notificacoes` | Sprint 5B: avisos de toma sem duplicados (recarregar, vários separadores, só leitura) e limite de 30 min |
 | `npm run test:etapa1` | teste no browser da Etapa 1 (Python); arranca o próprio servidor local |
 | `npm run test:all` | os três, por esta ordem |
 
