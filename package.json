@@ -6,7 +6,10 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:browser": "node tests/browser/sprint2.e2e.js && node tests/browser/sprint3.e2e.js && node tests/browser/sprint4.e2e.js && node tests/browser/sprint4-lembretes.e2e.js && node tests/browser/sprint4-calendario.e2e.js && node tests/browser/sprint4-relatorio.e2e.js && node tests/browser/sprint4-dicas.e2e.js && node tests/browser/sprint4-reciclagem.e2e.js && node tests/browser/sprint4-definicoes.e2e.js && node tests/browser/sprint4-medicamentos.e2e.js",
+    "build:css": "tailwindcss -c tailwind.config.js -i css/tailwind.input.css -o css/tailwind.css --minify",
+    "build:vendor": "node scripts/vendor-assets.js",
+    "build": "npm run build:vendor && npm run build:css",
+    "test:browser": "node tests/browser/sprint2.e2e.js && node tests/browser/sprint3.e2e.js && node tests/browser/sprint4.e2e.js && node tests/browser/sprint4-lembretes.e2e.js && node tests/browser/sprint4-calendario.e2e.js && node tests/browser/sprint4-relatorio.e2e.js && node tests/browser/sprint4-dicas.e2e.js && node tests/browser/sprint4-reciclagem.e2e.js && node tests/browser/sprint4-definicoes.e2e.js && node tests/browser/sprint4-medicamentos.e2e.js && node tests/browser/sprint5b-seguranca.e2e.js",
     "test:etapa1": "node tests/browser/run-etapa1.js",
     "test:all": "npm test && npm run test:browser && npm run test:etapa1",
     "browsers": "playwright install chromium",
@@ -19,11 +22,15 @@
     "test:browser:sprint4-dicas": "node tests/browser/sprint4-dicas.e2e.js",
     "test:browser:sprint4-reciclagem": "node tests/browser/sprint4-reciclagem.e2e.js",
     "test:browser:sprint4-definicoes": "node tests/browser/sprint4-definicoes.e2e.js",
-    "test:browser:sprint4-medicamentos": "node tests/browser/sprint4-medicamentos.e2e.js"
+    "test:browser:sprint4-medicamentos": "node tests/browser/sprint4-medicamentos.e2e.js",
+    "test:browser:sprint5b-seguranca": "node tests/browser/sprint5b-seguranca.e2e.js"
   },
   "devDependencies": {
+    "@fontsource/manrope": "5.1.0",
     "leaflet": "1.9.4",
+    "material-icons": "1.13.12",
     "playwright": "1.63.0",
+    "tailwindcss": "3.4.17",
     "vitest": "5.1.0"
   },
   "engines": {

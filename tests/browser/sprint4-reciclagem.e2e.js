@@ -6,7 +6,7 @@
  * detalhe do ponto, histórico (ordem, registos antigos e incompletos), privacidade dos pedidos externos,
  * integridade dos dados (v1 e v2), responsividade (320 px, iPhone SE, Pixel 7, desktop) e temas.
  *
- * Sem internet: o Leaflet vem de node_modules (a mesma versão 1.9.4 que a app carrega do unpkg), as imagens do mapa
+ * Sem internet: o Leaflet 1.9.4 é servido pela própria app (vendor/leaflet, desde o Sprint 5B), as imagens do mapa
  * são um mosaico neutro de teste e as coordenadas das moradas são fictícias (só para os testes).
  *
  * Uso: node tests/browser/sprint4-reciclagem.e2e.js   (arranca um servidor local próprio)
@@ -91,6 +91,8 @@ async function main() {
       if (!f || !fs.existsSync(path.join(LEAFLET, f))) return r.fulfill({ status: 404, body: '' });
       r.fulfill({ contentType: /css$/.test(f) ? 'text/css' : (/png$/.test(f) ? 'image/png' : 'text/javascript'), body: fs.readFileSync(path.join(LEAFLET, f)) });
     });
+    // Sprint 5B: o Leaflet é local (vendor/leaflet). "Mapa indisponível" = o ficheiro local não carrega.
+    await ctx.route(/\/vendor\/leaflet\/leaflet\.js/, (r) => (net.leaflet === false ? r.abort() : r.continue()));
     await ctx.route(/tile\.openstreetmap\.org/, (r) => (net.tiles === false ? r.abort() : r.fulfill({ contentType: 'image/png', body: TILE })));
     await ctx.route(/nominatim\.openstreetmap\.org/, (r) => {
       if (net.geocode === false) return r.abort();

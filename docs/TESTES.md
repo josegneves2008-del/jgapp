@@ -36,6 +36,7 @@ python -m playwright install chromium
 | `npm test` (ou `npx vitest run`) | testes unitários (Vitest), em `Europe/Lisbon`: regras v2, navegação, painel do dia, calendário e relatório |
 | `npm run test:browser` | testes no browser da Sprint 2 e da Sprint 3 (Playwright, Chromium real, localStorage, sessionStorage, histórico e Web Locks reais) |
 | `npm run test:browser:sprint2` / `npm run test:browser:sprint3` | só uma das suites de browser |
+| `npm run test:browser:sprint5b-seguranca` | Sprint 5B: dependências locais, CSP, zero pedidos externos, sem internet, mapa |
 | `npm run test:etapa1` | teste no browser da Etapa 1 (Python); arranca o próprio servidor local |
 | `npm run test:all` | os três, por esta ordem |
 
@@ -44,6 +45,18 @@ Também aceitam um URL: `node tests/browser/sprint2.e2e.js http://127.0.0.1:8765
 `python tests/browser/teste-browser-etapa1.py http://127.0.0.1:8765/index.html <pasta-para-capturas>`.
 
 Se o Python não se chamar `python3` (Linux/macOS) ou `python` (Windows), indica-o com a variável `PYTHON`.
+
+## Dependências locais (Sprint 5B)
+
+A app já não usa CDN. O Tailwind é compilado para `css/tailwind.css` e o Leaflet, a Manrope e os Material Icons
+estão em `vendor/`, com as versões fixadas em `package.json`. Depois de mudar classes em `index.html` ou `js/`:
+
+```
+npm run build:css      # regenera css/tailwind.css
+npm run build:vendor   # só se mudar a versão do Leaflet ou das letras
+```
+
+O teste `sprint5b-seguranca` falha se `css/tailwind.css` não corresponder ao código atual.
 
 ## Fuso horário
 

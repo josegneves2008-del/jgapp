@@ -591,6 +591,9 @@ body { font-family: 'Manrope', system-ui, -apple-system, sans-serif; background:
 .btn-outline:hover { background: rgba(148, 130, 189, 0.08); }
 .btn-ghost:hover { background: #e5e7eb; }
 button:active, a:active { transform: translateY(1px); }
+/* Sprint 5B: o botão Voltar dos ecrãs antigos está centrado com -translate-y-1/2 (Tailwind). A regra acima
+   substituía essa deslocação ao premir: o botão saltava ~23 px e o clique do rato caía no cabeçalho. */
+.subpage-header .back-btn.-translate-y-1\/2:active { transform: translateY(calc(-50% + 1px)); }
 
 .btn-link {
   display: inline-flex;

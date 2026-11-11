@@ -4,42 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DailyMed</title>
-  <!-- Para produção, instale Tailwind via PostCSS/CLI (ver https://tailwindcss.com/docs/installation). CDN apenas para desenvolvimento. -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            primary: '#9482bd',
-            secondary: '#82b7d5',
-            'primary-container': '#e8e0f5',
-            'secondary-container': '#d1e7f0',
-            'on-primary': '#ffffff',
-            'on-secondary': '#ffffff',
-            'interaction-grave': '#d32f2f',
-            'interaction-ligeira': '#f9a825',
-            'interaction-moderada': '#2e7d32',
-          },
-        },
-      },
-    };
-  </script>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Segurança: só código e estilos servidos pela própria app. Exceções explícitas: mosaicos do mapa
+       (OpenStreetMap) e pesquisa de moradas (Nominatim), usados apenas no mapa da reciclagem.
+       style-src 'unsafe-inline' fica por causa de larguras/posições calculadas (style="…"); ver docs/SPRINT-5B.md. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.tile.openstreetmap.org; font-src 'self'; connect-src 'self' https://nominatim.openstreetmap.org; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'self'; base-uri 'self'; form-action 'self'" />
+  <link rel="stylesheet" href="css/tailwind.css?v=5.0.0" />
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.9.4" />
+  <link rel="stylesheet" href="vendor/fonts/manrope.css?v=5.0.0" />
   <link rel="stylesheet" href="css/custom.css" />
   <link rel="stylesheet" href="css/design-system.css?v=4.0.0" />
-  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet" />
+  <link rel="stylesheet" href="vendor/fonts/material-icons.css?v=5.0.0" />
 </head>
 <body class="bg-white text-black min-h-screen pb-20" id="body-theme">
-  <script>
-    try {
-      var s = localStorage.getItem('dailymed_settings');
-      if (s) { var j = JSON.parse(s); document.body.classList.toggle('dark', j.theme === 'dark'); }
-    } catch (e) {}
-  </script>
+  <script src="js/theme-boot.js?v=5.0.0"></script>
   <div id="app" class="max-w-lg mx-auto min-h-screen"></div>
 
   <!-- Bottom navigation -->
@@ -77,6 +54,6 @@
   <script src="js/insights.js?v=3.0.0"></script>
   <script src="js/app-v2.js?v=3.0.0"></script>
   <script src="js/app.js?v=3.0.0"></script>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="vendor/leaflet/leaflet.js?v=1.9.4"></script>
 </body>
 </html>
