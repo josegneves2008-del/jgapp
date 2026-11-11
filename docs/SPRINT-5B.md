@@ -97,3 +97,40 @@ persistente nova, que precisa de autorização.
 (61 verificações, v1 e v2 em separado: antes da hora, depois da hora, recarregar, dois e três separadores, só de
 leitura, verificações repetidas no mesmo minuto, atrasos dentro e fora dos 30 minutos, adiar, toma registada antes da
 hora, avisos desligados, tomas e histórico intactos).
+
+## Fase 3 — Fiabilidade, armazenamento e testes (P2-3, P2-4, P2-10, P3-2)
+
+**P2-3 e P2-4 — a mensagem certa para cada falha de gravação** (`js/storage-status.js`, usado por `js/app.js` e
+`js/app-v2.js`; nenhum ficheiro protegido foi alterado). Antes, quase todas as falhas diziam "este separador está só
+de leitura" (mesmo com o armazenamento cheio) e, com o localStorage bloqueado pelo browser, a app dizia que o
+marcador de versão estava danificado. Agora cada falha é classificada:
+
+| Situação | Como é detetada | Mensagem (resumo) |
+|---|---|---|
+| Armazenamento indisponível / bloqueado | uma leitura de teste (`getItem`) falha, ou o browser recusa a gravação com `SecurityError` | o browser não está a deixar usar o armazenamento; permitir os dados de sites e recarregar |
+| Dados danificados | diagnóstico do `DMStore` (`blockReason: 'damaged'`) com o armazenamento acessível | dados num estado incoerente; app só de leitura; descarregar uma cópia |
+| Separador só de leitura | `blockReason` do `DMStore` (outro separador, atualização a decorrer, página desatualizada, sem Web Locks em v2) | só de leitura e o motivo concreto |
+| Armazenamento cheio | erro `QuotaExceededError` do browser | está cheio; o que estava guardado não mudou; retirar fotografias que já não usas; descarregar uma cópia |
+| Outra causa | nenhuma das anteriores | a frase genérica de sempre ("o armazenamento do browser recusou a gravação. Nada foi alterado.") |
+
+A verificação só lê; não grava nem cria chaves. Com o armazenamento bloqueado, o aviso do topo e o ecrã de
+recuperação explicam o bloqueio (sem falar em dados danificados) e já não oferecem reparações que não podem funcionar.
+Limitação conhecida (fora desta fase): sem armazenamento, as boas-vindas aparecem sempre, porque a app não consegue
+saber que já foram vistas.
+
+**P2-10 — datas nos testes.** `sprint4.e2e.js` e `sprint4-relatorio.e2e.js` criavam as validades a partir da data
+real do computador, mas fixavam a página a 06/11/2026; a partir de 11/11/2026 "há 5 dias" deixou de estar expirado.
+Agora as datas seguem o relógio do contexto (o relógio controlado do teste quando existe), no fuso de Lisboa. As
+verificações não mudaram. Confirmado com a data do processo de teste em 05/11/2026, 20/12/2026 e 01/06/2027 (as
+versões antigas falham nessas datas, as novas passam).
+
+**P3-2 — `npm run test:all` completo** (`scripts/run-all-tests.js`). Corre todas as suites mesmo que alguma falhe,
+mostra uma tabela com aprovadas e falhadas por suite e o total, lista as verificações que falharam (ou o fim do
+registo se a suite rebentar), guarda o registo completo de cada suite em `test-results/` (fora do git) e termina com
+código 1 se houver falhas. Também falha se existir um ficheiro de suite de browser que não esteja na lista, para
+nenhuma suite ficar esquecida. `npm run test:browser` usa o mesmo mecanismo só para as suites de browser.
+
+**Testes:** `tests/sprint5b-storage.test.js` (14, lógica pura) e `tests/browser/sprint5b-armazenamento.e2e.js`
+(38 verificações: cheio em v1 e v2 — reciclagem, definições, lista de viagem, registo de toma —, localStorage
+bloqueado, gravação recusada por segurança, dados danificados, só de leitura em v1 e v2, falha sem causa conhecida;
+nada alterado em nenhum caso).

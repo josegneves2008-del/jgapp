@@ -58,8 +58,8 @@ var V2UI = (function () {
     if (!res) { showToast('Não foi possível guardar.', 'error'); return false; }
     if (res === true || res.status === 'applied') { if (okMsg) showToast(okMsg, 'check_circle'); return true; }
     if (res.status === 'duplicate_ignored') { showToast('Esta operação já tinha sido registada.', 'info'); return false; }
-    if (res.status === 'read_only_tab') { showToast('Este separador está só de leitura. Vê o aviso no topo.', 'lock'); return false; }
-    if (res.status === 'storage_error') { showToast('Não foi possível guardar (armazenamento do browser). Nada foi alterado.', 'error'); return false; }
+    if (res.status === 'read_only_tab') { showToast(res.reason === 'damaged' ? DMStorageStatus.failureMessage() : 'Este separador está só de leitura. Vê o aviso no topo.', 'lock'); return false; }
+    if (res.status === 'storage_error') { showToast(DMStorageStatus.failureMessage(null, res.reason), 'error'); return false; } // cheio, bloqueado ou outro (Sprint 5B, fase 3)
     if (res.status === 'invariant_violation') { showToast('Operação recusada para proteger os dados.', 'error'); return false; }
     showToast(RESULT_MSG[res.reason] || 'Operação recusada.', 'error');
     return false;
@@ -98,7 +98,11 @@ var V2UI = (function () {
     } else if (s.blockReason === 'no_locks') {
       b('warning', 'Este browser não permite registar com segurança. Podes consultar e exportar os teus dados.');
     }
-    if (s.loadedStatus === 'damaged' || s.notices.damaged) {
+    if (!DMStorageStatus.available()) {
+      // Sprint 5B, fase 3 (P2-4): sem acesso ao localStorage o DMStore não consegue ler o marcador e diagnostica
+      // "danificado". O problema é o acesso, não os dados: mensagem própria, sem falar em dados danificados.
+      b('danger', esc(DMStorageStatus.UNAVAILABLE_BANNER), '<button type="button" class="dm-banner-btn" data-action="reload" id="btn-storage-reload">Recarregar</button>');
+    } else if (s.loadedStatus === 'damaged' || s.notices.damaged) {
       b('danger', esc(DAMAGED_MSG[s.notices.damaged] || DAMAGED_MSG.default) + ' Para proteger os teus dados, a app está só de leitura: nada vai ser atualizado, apagado ou substituído.',
         '<a href="#atualizar-dados" class="dm-banner-btn" id="link-recovery">Ver recuperação</a>');
     }
@@ -702,6 +706,12 @@ var V2UI = (function () {
   // ---------- atualização dos dados (migração explícita) ----------
   var migrationUi = { running: false, log: [], result: null, error: null };
   function viewRecovery(s) {
+    if (!DMStorageStatus.available()) {
+      return pageHeader('Armazenamento indisponível', '#definicoes') + '<main class="app-main space-y-4 bg-white" id="recovery">' +
+        '<section class="med-detail-card"><h4 class="med-detail-title">O que se passa</h4>' +
+        '<p class="text-sm" id="recovery-reason" data-reason="storage_unavailable">' + esc(DMStorageStatus.UNAVAILABLE_BANNER) + '</p></section>' +
+        '<button type="button" class="btn-primary w-full" data-action="reload">Recarregar</button></main>';
+    }
     var a = DMStore.assessInstallation();
     var c = a.counts;
     var canAct = s.hasLocks && s.isWriter;
@@ -934,7 +944,7 @@ var V2UI = (function () {
     if (kind === 'writer' && /^#atualizar-dados/.test(location.hash)) runRoute();
     if (kind === 'recovered' || kind === 'damaged') runRoute();
     if (kind === 'blocked') { var now = Date.now(); if (!onStoreEvent._t || now - onStoreEvent._t > 4000) { onStoreEvent._t = now; showToast('Este separador não pode gravar agora. Vê o aviso no topo.', 'lock'); } refreshBanners(); }
-    if (kind === 'storage_error') showToast('Não foi possível guardar: o armazenamento do browser recusou a gravação.', 'error');
+    if (kind === 'storage_error') showToast(DMStorageStatus.failureMessage(null, detail), 'error'); // cheio, bloqueado ou outro
     if (kind === 'data' && detail === 'external') {
       var path = (parseHash().path || 'home');
       if (['home', 'lembretes', 'medicacao-armario', 'medicacao-detalhes', 'medicacao-stock', 'medicacao-historico'].indexOf(path) !== -1 && !document.querySelector('.stock-form input:focus, details[open]')) runRoute();

@@ -34,12 +34,13 @@ python -m playwright install chromium
 | Comando | O que corre |
 |---|---|
 | `npm test` (ou `npx vitest run`) | testes unitários (Vitest), em `Europe/Lisbon`: regras v2, navegação, painel do dia, calendário e relatório |
-| `npm run test:browser` | testes no browser da Sprint 2 e da Sprint 3 (Playwright, Chromium real, localStorage, sessionStorage, histórico e Web Locks reais) |
+| `npm run test:browser` | todas as suites de browser em Node (Playwright, Chromium real, localStorage, sessionStorage, histórico e Web Locks reais), mesmo que alguma falhe |
 | `npm run test:browser:sprint2` / `npm run test:browser:sprint3` | só uma das suites de browser |
 | `npm run test:browser:sprint5b-seguranca` | Sprint 5B: dependências locais, CSP, zero pedidos externos, sem internet, mapa |
 | `npm run test:browser:sprint5b-notificacoes` | Sprint 5B: avisos de toma sem duplicados (recarregar, vários separadores, só leitura) e limite de 30 min |
 | `npm run test:etapa1` | teste no browser da Etapa 1 (Python); arranca o próprio servidor local |
-| `npm run test:all` | os três, por esta ordem |
+| `npm run test:all` | todas as suites (unitários, browser e Etapa 1), mesmo que alguma falhe; tabela final com aprovadas/falhadas por suite e o total; registos em `test-results/`; código de saída 1 se alguma falhar |
+| `npm run test:browser:sprint5b-armazenamento` | Sprint 5B: mensagens certas para armazenamento cheio, bloqueado, danificado e só de leitura |
 
 Os testes de browser arrancam um servidor local próprio numa porta livre, por isso não é preciso ter a app aberta.
 Também aceitam um URL: `node tests/browser/sprint2.e2e.js http://127.0.0.1:8765/index.html` e
@@ -58,6 +59,18 @@ npm run build:vendor   # só se mudar a versão do Leaflet ou das letras
 ```
 
 O teste `sprint5b-seguranca` falha se `css/tailwind.css` não corresponder ao código atual.
+
+## Datas nos testes
+
+As datas dos dados de teste seguem o relógio do contexto do Playwright (`ctx.clock`), no fuso de Lisboa, e não a
+data do computador. Para confirmar que um teste não depende da data real (Linux, com `faketime` instalado):
+
+```
+echo "delete process.env.LD_PRELOAD; delete process.env.FAKETIME;" > /tmp/sem-faketime.js
+FAKETIME_DONT_FAKE_MONOTONIC=1 faketime -f "@2027-06-01 09:00:00" node -r /tmp/sem-faketime.js tests/browser/sprint4.e2e.js
+```
+
+(muda só a data do processo de teste; o browser arranca normalmente)
 
 ## Fuso horário
 

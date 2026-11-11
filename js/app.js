@@ -1937,7 +1937,7 @@ function afterRender(path, params) {
     cb.addEventListener('change', function () {
       if (!setTravelChecklistItem(cb.dataset.id, cb.checked)) {
         cb.checked = !cb.checked; // não ficou gravado: o ecrã volta ao estado real
-        showToast('Não foi possível guardar (este separador está só de leitura).', 'error');
+        showToast(DMStorageStatus.failureMessage(), 'error');
         return;
       }
       cb.closest('label').classList.toggle('done', cb.checked);
@@ -2237,9 +2237,12 @@ function afterRender(path, params) {
       var place = (formRecycling.elements.pharmacyName.value || '').trim();
       var savedDelivery = addRecyclingDelivery({ id: genId(), date: date, boxes: boxes, blisters: blisters, bottles: bottles, totalPackages: total, greenUnits: greenUnits, points: points, pharmacyName: place || null });
       if (!savedDelivery) {
-        errBox.innerHTML = '<span class="material-icons" aria-hidden="true">error</span><span>Não foi possível guardar a entrega: este separador está só de leitura. Fecha os outros separadores da DailyMed e tenta de novo.</span>';
+        // Sprint 5B, fase 3 (P2-3): a causa certa (cheio, bloqueado, só de leitura, danificado), não sempre "só de leitura"
+        var failure = DMStorageStatus.current();
+        errBox.dataset.failure = failure.kind;
+        errBox.innerHTML = '<span class="material-icons" aria-hidden="true">error</span><span>' + escapeHtml(DMStorageStatus.message(failure.kind, { what: 'a entrega', blockReason: failure.blockReason })) + '</span>';
         errBox.hidden = false; errBox.focus();
-        showToast('Não foi possível guardar a entrega (este separador está só de leitura).', 'error');
+        showToast('Não foi possível guardar a entrega.', 'error');
         return;
       }
       setUiFlash('recycling', savedDelivery.id);
@@ -2280,11 +2283,7 @@ function afterRender(path, params) {
     el.innerHTML = '<span class="material-icons" aria-hidden="true">' + ({ ok: 'check_circle', warn: 'warning', error: 'error' }[kind] || 'info') + '</span><span>' + escapeHtml(text) + '</span>';
     el.hidden = false;
   };
-  var settingsSaveError = function () {
-    return (typeof DMStore !== 'undefined' && !DMStore.canWrite())
-      ? 'Não foi possível guardar: este separador está só de leitura. Nada foi alterado.'
-      : 'Não foi possível guardar: o armazenamento do browser recusou a gravação. Nada foi alterado.';
-  };
+  var settingsSaveError = function () { return DMStorageStatus.failureMessage(); }; // Sprint 5B, fase 3: causa certa
   var notifCheck = document.getElementById('setting-notifications');
   if (notifCheck) {
     var refreshPerm = function () {

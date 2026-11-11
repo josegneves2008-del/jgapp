@@ -38,7 +38,16 @@ function serve() {
 }
 
 const PNG_1x1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-function isoDay(offset) { const d = new Date(); d.setDate(d.getDate() + offset); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+// Sprint 5B, fase 3 (P2-10): as datas dos dados de teste seguem o relógio do contexto (o relógio controlado pelo
+// teste quando existe), no fuso de Lisboa. Antes usavam a data real do computador e, com a página fixada a
+// 06/11/2026, "há 5 dias" deixava de estar expirado a partir de 11/11/2026.
+let CLOCK_NOW = null; // instante do relógio controlado do contexto criado por último (null = relógio real)
+function isoDay(offset) {
+  const ref = CLOCK_NOW ? new Date(CLOCK_NOW) : new Date();
+  const d = new Date(ref.toLocaleDateString('en-CA', { timeZone: 'Europe/Lisbon' }) + 'T12:00:00Z'); // dia de calendário em Lisboa
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+}
 function v1Data() {
   return {
     dailymed_onboarding_done: 'true',
@@ -62,7 +71,7 @@ async function main() {
   const ORIGIN = BASE.replace(/\/index\.html.*$/, '');
   const browser = await chromium.launch();
   const errors = [];
-  const fresh = async (opts = {}) => browser.newContext(Object.assign({ viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Lisbon', locale: 'pt-PT' }, opts));
+  const fresh = async (opts = {}) => { CLOCK_NOW = null; return browser.newContext(Object.assign({ viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Lisbon', locale: 'pt-PT' }, opts)); };
   async function newPage(ctx) {
     const p = await ctx.newPage();
     p.on('pageerror', (e) => { if (!/tailwind/i.test(e.message)) errors.push(e.message); });
@@ -96,7 +105,7 @@ async function main() {
     return p;
   }
 
-  async function clockCtx(isoUtc, opts) { const ctx = await fresh(opts); await ctx.clock.setFixedTime(new Date(isoUtc)); return ctx; }
+  async function clockCtx(isoUtc, opts) { const ctx = await fresh(opts); await ctx.clock.setFixedTime(new Date(isoUtc)); CLOCK_NOW = isoUtc; return ctx; }
   const NOW = '2026-11-06T09:30:00Z'; // 09:30 em Lisboa (sexta-feira)
   const slotStates = (p) => p.$$eval('#slots-today .slot-row', (els) => els.map((e) => [e.dataset.slotRow, e.dataset.status]).filter((x) => x[1] !== 'inexistente'));
   const lineStates = (p) => p.$$eval('#day-line [data-line-slot]', (els) => els.map((e) => [e.dataset.lineSlot, e.dataset.state]));
