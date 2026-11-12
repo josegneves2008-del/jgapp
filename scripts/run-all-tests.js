@@ -25,7 +25,7 @@ const NODE = process.execPath;
 const BROWSER = [
   'sprint2', 'sprint3', 'sprint4', 'sprint4-lembretes', 'sprint4-calendario', 'sprint4-relatorio', 'sprint4-dicas',
   'sprint4-reciclagem', 'sprint4-definicoes', 'sprint4-medicamentos', 'sprint5b-seguranca', 'sprint5b-notificacoes',
-  'sprint5b-armazenamento',
+  'sprint5b-armazenamento', 'sprint5c-dados',
 ];
 const suites = [];
 const onlyBrowser = process.argv.includes('--browser');

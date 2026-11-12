@@ -25,7 +25,8 @@
     "test:browser:sprint4-medicamentos": "node tests/browser/sprint4-medicamentos.e2e.js",
     "test:browser:sprint5b-seguranca": "node tests/browser/sprint5b-seguranca.e2e.js",
     "test:browser:sprint5b-notificacoes": "node tests/browser/sprint5b-notificacoes.e2e.js",
-    "test:browser:sprint5b-armazenamento": "node tests/browser/sprint5b-armazenamento.e2e.js"
+    "test:browser:sprint5b-armazenamento": "node tests/browser/sprint5b-armazenamento.e2e.js",
+    "test:browser:sprint5c-dados": "node tests/browser/sprint5c-dados.e2e.js"
   },
   "devDependencies": {
     "@fontsource/manrope": "5.1.0",

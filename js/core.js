@@ -254,6 +254,42 @@
     return detected;
   }
 
+  // ---------- Sprint 5C: valores guardados (funções puras, sem acesso ao armazenamento) ----------
+  /**
+   * Classifica o texto bruto guardado numa chave. Não lê nem escreve nada: recebe o texto e devolve o diagnóstico,
+   * por isso serve para o localStorage de hoje e para um armazenamento nativo no futuro (SQLite, Preferences).
+   * kind: 'list' (espera uma lista JSON), 'object' (espera um objeto JSON) ou outro valor (qualquer JSON válido).
+   * → { status: 'absent' | 'ok' | 'corrupt' | 'wrong_type', value }
+   *   absent:     nada guardado (null, undefined ou texto vazio, como o getJson sempre tratou);
+   *   corrupt:    o texto não é JSON válido;
+   *   wrong_type: é JSON válido mas não do tipo esperado (ex.: um objeto ou null onde devia estar uma lista).
+   */
+  function classifyStoredJson(raw, kind) {
+    if (raw === null || raw === undefined || raw === '') return { status: 'absent', value: null };
+    if (typeof raw !== 'string') return { status: 'corrupt', value: null };
+    var v;
+    try { v = JSON.parse(raw); } catch (e) { return { status: 'corrupt', value: null }; }
+    if (kind === 'list') return Array.isArray(v) ? { status: 'ok', value: v } : { status: 'wrong_type', value: null };
+    if (kind === 'object') return (v && typeof v === 'object' && !Array.isArray(v)) ? { status: 'ok', value: v } : { status: 'wrong_type', value: null };
+    return { status: 'ok', value: v };
+  }
+
+  /** Número de uma entrega de reciclagem: só conta se for um número finito e não negativo (texto, NaN ou negativo → 0). */
+  function recyclingNumber(v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? v : 0; }
+
+  /**
+   * Entregas de reciclagem utilizáveis a partir do valor lido (o que getRecyclingDeliveries devolve).
+   * Não altera nada: só separa o que pode ser mostrado do que não pode.
+   * → { listOk: false } se o valor guardado não é uma lista (formato inesperado);
+   *   { listOk: true, entries: [objetos], ignored: n } com n = entradas que não são objetos (null, números, texto, listas).
+   * Entradas antigas ou incompletas (ex.: só { volume, date }) continuam a ser objetos válidos e são mostradas.
+   */
+  function recyclingEntries(value) {
+    if (!Array.isArray(value)) return { listOk: false, entries: [], ignored: 0 };
+    var entries = value.filter(function (d) { return d && typeof d === 'object' && !Array.isArray(d); });
+    return { listOk: true, entries: entries, ignored: value.length - entries.length };
+  }
+
   var core = {
     todayStr: todayStr,
     formatDateYMD: formatDateYMD,
@@ -275,6 +311,9 @@
     groupDetectedInteractions: groupDetectedInteractions,
     renderInteractionItem: renderInteractionItem,
     INTERACTION_TONES: INTERACTION_TONES,
+    classifyStoredJson: classifyStoredJson,
+    recyclingNumber: recyclingNumber,
+    recyclingEntries: recyclingEntries,
     REVIEW_MATCH_TEXT: REVIEW_MATCH_TEXT,
   };
 

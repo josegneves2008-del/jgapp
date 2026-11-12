@@ -40,6 +40,7 @@ python -m playwright install chromium
 | `npm run test:browser:sprint5b-notificacoes` | Sprint 5B: avisos de toma sem duplicados (recarregar, vários separadores, só leitura) e limite de 30 min |
 | `npm run test:etapa1` | teste no browser da Etapa 1 (Python); arranca o próprio servidor local |
 | `npm run test:all` | todas as suites (unitários, browser e Etapa 1), mesmo que alguma falhe; tabela final com aprovadas/falhadas por suite e o total; registos em `test-results/`; código de saída 1 se alguma falhar |
+| `npm run test:browser:sprint5c-dados` | Sprint 5C: reciclagem com dados em formato inesperado, mensagem de lista ilegível, cor das interações |
 | `npm run test:browser:sprint5b-armazenamento` | Sprint 5B: mensagens certas para armazenamento cheio, bloqueado, danificado e só de leitura |
 
 Os testes de browser arrancam um servidor local próprio numa porta livre, por isso não é preciso ter a app aberta.

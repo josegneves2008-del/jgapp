@@ -430,7 +430,8 @@ async function main() {
     await go(p, '#reciclagem-historico');
     chk('sem entregas: estado vazio com "Registar entrega"', await p.isVisible('#rc-hist-empty') && (await p.getAttribute('#rc-hist-cta', 'href')) === '#reciclagem-registar');
     await p.evaluate(() => localStorage.setItem('dailymed_recycling_deliveries', '{"não":"lista"}')); await p.reload(); await ready(p);
-    chk('chave com formato inesperado: estado vazio, sem erro e sem a alterar', await p.isVisible('#rc-hist-empty') && (await p.evaluate(() => localStorage.getItem('dailymed_recycling_deliveries'))) === '{"não":"lista"}');
+    // Sprint 5C (P3-3): um formato inesperado já não aparece como "sem entregas" (era enganador): mostra o aviso próprio.
+    chk('chave com formato inesperado: aviso de formato não reconhecido (não o estado vazio), sem erro e sem a alterar', (await p.getAttribute('#rc-data-notice', 'data-state')) === 'unreadable' && !(await p.isVisible('#rc-hist-empty')) && (await p.evaluate(() => localStorage.getItem('dailymed_recycling_deliveries'))) === '{"não":"lista"}');
     await ctx.close();
   }
 

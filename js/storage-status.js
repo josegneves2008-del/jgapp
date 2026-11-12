@@ -10,6 +10,8 @@
  *  - 'read_only':   este separador não pode gravar agora (outro separador tem a escrita, atualização a decorrer,
  *                   página desatualizada ou browser sem Web Locks em v2);
  *  - 'quota':       o armazenamento do browser para a DailyMed está cheio;
+ *  - 'damaged_key': uma lista guardada está ilegível ou com formato inesperado; a app não grava por cima dela
+ *                   (Sprint 5C: P1-1 e P3-3);
  *  - 'write_failed': o browser recusou a gravação por outro motivo (ou um motivo desconhecido).
  *
  * Só LÊ: a verificação de disponibilidade faz uma leitura (getItem) e nunca grava. Não cria chaves novas.
@@ -30,6 +32,7 @@
     f = f || {};
     if (f.available === false) return 'unavailable';
     if (f.blockReason === 'damaged') return 'damaged';
+    if (f.damagedKey) return 'damaged_key';
     if (f.blockReason && READ_ONLY_REASONS.indexOf(f.blockReason) !== -1) return 'read_only';
     if (f.errorName && QUOTA_NAMES.indexOf(f.errorName) !== -1) return 'quota';
     if (f.errorName && UNAVAILABLE_NAMES.indexOf(f.errorName) !== -1) return 'unavailable';
@@ -43,6 +46,18 @@
     no_locks: 'este browser não permite gravar com segurança na versão 2 (está só de leitura). Podes consultar e exportar os teus dados.',
   };
 
+  /** Nome de cada lista, tal como a pessoa a conhece (para dizer qual é a lista afetada), com a concordância certa. */
+  var KEY_LABEL = {
+    dailymed_medications: { label: 'lista de medicamentos', phrase: 'a lista de medicamentos guardada', plural: false },
+    dailymed_reminders: { label: 'lista de lembretes', phrase: 'a lista de lembretes guardada', plural: false },
+    dailymed_medication_history: { label: 'histórico de tomas', phrase: 'o histórico de tomas guardado', plural: false },
+    dailymed_recycling_deliveries: { label: 'lista de entregas de reciclagem', phrase: 'a lista de entregas de reciclagem guardada', plural: false },
+    dailymed_settings: { label: 'definições', phrase: 'as definições guardadas', plural: true },
+    dailymed_travel_checklist: { label: 'lista de viagem', phrase: 'a lista de viagem guardada', plural: false },
+  };
+  var KEY_UNKNOWN = { label: 'lista de dados', phrase: 'uma lista de dados guardada', plural: false };
+  function keyLabel(key) { return (KEY_LABEL[key] || KEY_UNKNOWN).label; }
+
   /**
    * Texto para uma falha de gravação. what = o que se tentava guardar ("a entrega", "a definição", …).
    * Começa sempre por "Não foi possível guardar" e diz o que fazer a seguir.
@@ -54,6 +69,10 @@
     if (kind === 'unavailable') return head + 'o browser não está a deixar a DailyMed usar o armazenamento deste dispositivo (por exemplo, por estarem bloqueados os dados de sites nas definições de privacidade). Permite os dados de sites para esta página e recarrega-a.';
     if (kind === 'damaged') return head + 'os dados guardados estão num estado incoerente e, para os proteger, a app está só de leitura. Vê o aviso no topo; podes descarregar uma cópia dos dados em Definições.';
     if (kind === 'read_only') return head + (READ_ONLY_TEXT[opts.blockReason] || 'este separador está só de leitura. Vê o aviso no topo.');
+    if (kind === 'damaged_key') {
+      var k = KEY_LABEL[opts.damagedKey] || KEY_UNKNOWN;
+      return head + k.phrase + (k.plural ? ' neste browser estão ilegíveis ou têm' : ' neste browser está ilegível ou tem') + ' um formato que a app não reconhece. Para não ' + (k.plural ? 'as' : (/^o /.test(k.phrase) ? 'o' : 'a')) + ' substituir, a app não grava por cima; o conteúdo continua guardado como estava. Descarrega uma cópia dos dados em Definições (a cópia inclui esse conteúdo tal como está) antes de decidir o que fazer.';
+    }
     if (kind === 'quota') return head + 'o armazenamento do browser para a DailyMed está cheio. O que já estava guardado não foi alterado. Para libertar espaço, podes retirar fotografias de medicamentos que já não usas; convém também descarregar uma cópia dos dados em Definições.';
     return head + 'o armazenamento do browser recusou a gravação. Nada foi alterado. Tenta de novo; se voltar a acontecer, descarrega uma cópia dos dados em Definições.';
   }
@@ -61,7 +80,7 @@
   /** Aviso permanente (topo da página) quando o armazenamento não está acessível. */
   var UNAVAILABLE_BANNER = 'O browser não está a deixar a DailyMed aceder ao armazenamento deste dispositivo, por isso a app não consegue mostrar nem guardar os teus dados agora. Isto costuma acontecer quando os dados de sites estão bloqueados nas definições de privacidade ou numa janela privada. Permite os dados de sites para esta página e recarrega-a.';
 
-  var api = { classify: classify, message: message, UNAVAILABLE_BANNER: UNAVAILABLE_BANNER, QUOTA_NAMES: QUOTA_NAMES };
+  var api = { classify: classify, message: message, keyLabel: keyLabel, KEY_LABEL: KEY_LABEL, UNAVAILABLE_BANNER: UNAVAILABLE_BANNER, QUOTA_NAMES: QUOTA_NAMES };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   // ---------- parte do browser ----------

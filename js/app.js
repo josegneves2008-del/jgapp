@@ -194,13 +194,12 @@ function getNextPendingReminderForToday() {
 }
 
 function recyclingStats() {
-  const deliveries = getRecyclingDeliveries();
+  // Sprint 5C (P3-3): só entradas que são objetos e só números válidos (texto, NaN ou negativos contam 0)
   let totalPackages = 0, greenUnits = 0, points = 0;
-  (Array.isArray(deliveries) ? deliveries : []).forEach(function (d) {
-    if (!d || typeof d !== 'object') return; // entradas inválidas não partem a página
-    totalPackages += d.totalPackages || 0;
-    greenUnits += d.greenUnits || 0;
-    points += d.points || 0;
+  recyclingListState().entries.forEach(function (d) {
+    totalPackages += DailyMedCore.recyclingNumber(d.totalPackages);
+    greenUnits += DailyMedCore.recyclingNumber(d.greenUnits);
+    points += DailyMedCore.recyclingNumber(d.points);
   });
   const level = RECYCLING_LEVELS.find(function (l) { return points >= l.min && points <= l.max; }) || RECYCLING_LEVELS[0];
   const nextLevel = RECYCLING_LEVELS[RECYCLING_LEVELS.indexOf(level) + 1];
@@ -1243,9 +1242,22 @@ const MESES_LONGOS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho'
 /** Distâncias calculadas nesta sessão (só em memória; a localização em si nunca é guardada). */
 let recyclingSession = { dist: {}, select: null };
 
-function recyclingDeliveriesSafe() {
-  const list = getRecyclingDeliveries();
-  return Array.isArray(list) ? list.filter(function (d) { return d && typeof d === 'object'; }) : [];
+/** Sprint 5C (P3-3): estado da lista guardada (só leitura). Ver DailyMedCore.recyclingEntries. */
+function recyclingListState() { return DailyMedCore.recyclingEntries(getRecyclingDeliveries()); }
+function recyclingDeliveriesSafe() { return recyclingListState().entries; }
+/** Aviso quando a lista guardada não é uma lista, ou tem entradas que não se conseguem ler. Nunca altera os dados. */
+function recyclingListNotice(state) {
+  if (!state.listOk) {
+    return '<p class="ds-message ds-message--error" id="rc-data-notice" data-state="unreadable" role="status"><span class="material-icons" aria-hidden="true">error</span><span>' +
+      'A lista de entregas de reciclagem guardada neste browser tem um formato que a app não reconhece, por isso não é mostrada aqui. Não foi alterada. ' +
+      'Descarrega uma cópia dos dados em <a href="#definicoes">Definições</a> (inclui esse conteúdo tal como está) antes de decidir o que fazer.</span></p>';
+  }
+  if (state.ignored) {
+    return '<p class="ds-message ds-message--warn" id="rc-data-notice" data-state="partial" role="status"><span class="material-icons" aria-hidden="true">warning</span><span>' +
+      state.ignored + (state.ignored === 1 ? ' registo da lista de entregas não pôde ser lido e não é contado.' : ' registos da lista de entregas não puderam ser lidos e não são contados.') +
+      ' Continuam guardados sem alterações.</span></p>';
+  }
+  return '';
 }
 function recyclingDate(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d && d.date || '') ? d.date : null; }
 /** Mais recente primeiro; no mesmo dia, a registada por último primeiro; sem data no fim. */
@@ -1281,8 +1293,11 @@ function viewReciclagem() {
       '<span class="ds-rc-action__icon material-icons" aria-hidden="true">' + icon + '</span>' +
       '<span class="ds-rc-action__text"><span class="ds-rc-action__title">' + title + '</span><span class="ds-rc-action__sub">' + sub + '</span></span></a>';
   };
+  const rcState = recyclingListState();
   let summary;
-  if (!list.length) {
+  if (!rcState.listOk) {
+    summary = recyclingListNotice(rcState);
+  } else if (!list.length) {
     summary = '<div class="ds-empty" id="rc-empty"><div class="ds-empty__art"><span class="material-icons" aria-hidden="true">recycling</span></div>' +
       '<p class="ds-empty__title">Ainda não registaste nenhuma entrega.</p>' +
       '<p class="ds-empty__text">Junta os medicamentos que já não usas e as embalagens, entrega-os numa farmácia e regista aqui a entrega.</p>' +
@@ -1295,6 +1310,7 @@ function viewReciclagem() {
       '<p class="ds-rc-summary__last" id="rc-last">Última: ' + (lastDate ? escapeHtml(fmtDayPt(lastDate)) : 'sem data') + (last.pharmacyName ? ' · ' + escapeHtml(last.pharmacyName) : '') + '</p>' +
       '<a href="#reciclagem-historico" class="ds-btn ds-btn--secondary" id="rc-summary-hist">Ver histórico</a></section>';
   }
+  if (rcState.listOk && rcState.ignored) summary = recyclingListNotice(rcState) + summary;
   const game = s.points > 0 ? '<section class="ds-section" aria-labelledby="h-rc-game"><h2 class="ds-h2" id="h-rc-game">Pontos DailyMed</h2>' +
     '<div class="ds-card ds-rc-game" id="rc-game"><div class="ds-rc-game__row"><p class="ds-rc-game__pts"><strong>' + s.points + '</strong> pontos</p><span class="ds-badge ds-badge--brand">Nível: ' + escapeHtml(s.level.name) + '</span></div>' +
     (s.nextLevel ? '<div class="ds-rc-game__bar" role="progressbar" aria-label="Progresso até ao nível ' + escapeHtml(s.nextLevel.name) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(Math.min(100, s.progress)) + '"><span style="width:' + Math.min(100, s.progress) + '%"></span></div>' +
@@ -1449,9 +1465,12 @@ function viewReciclagemPonto(params) {
 }
 
 function viewReciclagemHistorico() {
-  const list = recyclingSorted(recyclingDeliveriesSafe());
+  const rcState = recyclingListState();
+  const list = recyclingSorted(rcState.entries);
   let body;
-  if (!list.length) {
+  if (!rcState.listOk) {
+    body = recyclingListNotice(rcState);
+  } else if (!list.length) {
     body = '<div class="ds-empty" id="rc-hist-empty"><div class="ds-empty__art"><span class="material-icons" aria-hidden="true">history</span></div>' +
       '<p class="ds-empty__title">Ainda não há entregas registadas.</p><p class="ds-empty__text">Depois de entregares medicamentos numa farmácia, regista a entrega para a veres aqui.</p>' +
       '<a href="#reciclagem-registar" class="ds-btn ds-btn--primary" id="rc-hist-cta">Registar entrega</a></div>';
@@ -1477,6 +1496,7 @@ function viewReciclagemHistorico() {
         }).join('') + '</ul></section>';
     }).join('') + '</div>';
   }
+  if (rcState.listOk && rcState.ignored) body = recyclingListNotice(rcState) + body;
   return '<div class="ds-page ds-rc-page">' + recyclingTopbar('#reciclagem', 'Voltar à Reciclagem') +
     '<main class="ds-main">' +
     '<div class="ds-pagehead"><div class="ds-pagehead__row"><h1 class="ds-greeting">Histórico de entregas</h1>' + (list.length ? '<span class="ds-section__meta" id="rc-hist-count">' + list.length + (list.length === 1 ? ' entrega' : ' entregas') + '</span>' : '') + '</div>' +
@@ -2235,12 +2255,18 @@ function afterRender(path, params) {
       var greenUnits = boxes * GREEN_UNITS.box + blisters * GREEN_UNITS.blister + bottles * GREEN_UNITS.bottle;
       var points = boxes * POINTS_UNIT.box + blisters * POINTS_UNIT.blister + bottles * POINTS_UNIT.bottle;
       var place = (formRecycling.elements.pharmacyName.value || '').trim();
-      var savedDelivery = addRecyclingDelivery({ id: genId(), date: date, boxes: boxes, blisters: blisters, bottles: bottles, totalPackages: total, greenUnits: greenUnits, points: points, pharmacyName: place || null });
+      // Sprint 5C (P3-3): se o que está guardado não é uma lista, não se grava por cima (e a gravação já não rebenta)
+      var savedDelivery = false, failure = null;
+      if (!recyclingListState().listOk) failure = { kind: 'damaged_key', blockReason: null, damagedKey: 'dailymed_recycling_deliveries' };
+      else {
+        try { savedDelivery = addRecyclingDelivery({ id: genId(), date: date, boxes: boxes, blisters: blisters, bottles: bottles, totalPackages: total, greenUnits: greenUnits, points: points, pharmacyName: place || null }); }
+        catch (e) { savedDelivery = false; }
+      }
       if (!savedDelivery) {
         // Sprint 5B, fase 3 (P2-3): a causa certa (cheio, bloqueado, só de leitura, danificado), não sempre "só de leitura"
-        var failure = DMStorageStatus.current();
+        failure = failure || DMStorageStatus.current();
         errBox.dataset.failure = failure.kind;
-        errBox.innerHTML = '<span class="material-icons" aria-hidden="true">error</span><span>' + escapeHtml(DMStorageStatus.message(failure.kind, { what: 'a entrega', blockReason: failure.blockReason })) + '</span>';
+        errBox.innerHTML = '<span class="material-icons" aria-hidden="true">error</span><span>' + escapeHtml(DMStorageStatus.message(failure.kind, { what: 'a entrega', blockReason: failure.blockReason, damagedKey: failure.damagedKey })) + '</span>';
         errBox.hidden = false; errBox.focus();
         showToast('Não foi possível guardar a entrega.', 'error');
         return;
